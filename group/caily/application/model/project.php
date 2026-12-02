@@ -2244,6 +2244,11 @@ class Project extends ApplicationModel {
             'p.bels_zeh_grade',
             $this->sqlBelsZehGradeLabelExpr('p.bels_zeh_grade'),
         ]);
+        // お施主様名: spaces are ignored on both sides ("(仮称) 二子…" ⇔ "(仮称)二子…")
+        $nameWhere = $this->buildSpaceInsensitiveLikeWhere($rawKeyword, ['p.name', 'pp.project_name']);
+        if ($nameWhere !== '') {
+            $fieldWhere = $fieldWhere !== '' ? '(' . $fieldWhere . ' OR ' . $nameWhere . ')' : $nameWhere;
+        }
         $notesContentWhere = $this->buildFlexibleLikeWhere($rawKeyword, ['pn.content']);
         if ($notesContentWhere === '') {
             return $fieldWhere;
@@ -3260,7 +3265,8 @@ class Project extends ApplicationModel {
     
             // Get data from $_POST if no params provided
         // Validate and sanitize input to ensure UTF-8 MB4 compatibility
-        $name = isset($_POST['name']) ? $this->validateUTF8MB4($_POST['name']) : '';
+        // お施主様名: spaces (half- and full-width) are removed on save
+        $name = isset($_POST['name']) ? $this->stripAllSpaces($this->validateUTF8MB4($_POST['name'])) : '';
         require_once DIR_LIBRARY . 'HtmlSanitizer.php';
         $description = isset($_POST['description']) ? HtmlSanitizer::clean($this->validateUTF8MB4($_POST['description'])) : '';
         
@@ -3653,7 +3659,7 @@ class Project extends ApplicationModel {
             'updated_by' => $_SESSION['userid']
         );
         if (array_key_exists('name', $_POST)) {
-            $data['name'] = $this->validateUTF8MB4($_POST['name']);
+            $data['name'] = $this->stripAllSpaces($this->validateUTF8MB4($_POST['name']));
         }
         if (array_key_exists('description', $_POST)) {
             require_once DIR_LIBRARY . 'HtmlSanitizer.php';

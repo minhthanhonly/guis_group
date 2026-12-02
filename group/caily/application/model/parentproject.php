@@ -613,6 +613,11 @@ class ParentProject extends ApplicationModel {
                 if ($where === '') {
                     return '';
                 }
+                // お施主様名: spaces are ignored on both sides ("(仮称) 二子…" ⇔ "(仮称)二子…")
+                $nameWhere = $this->buildSpaceInsensitiveLikeWhere($term, ['p.project_name']);
+                if ($nameWhere !== '') {
+                    $where = '(' . $where . ' OR ' . $nameWhere . ')';
+                }
                 // Also match the non-primary customers of the parent project's customer list
                 $linkedCustomerWhere = $this->buildLinkedCustomerSearchExists($term);
                 return $linkedCustomerWhere !== '' ? '(' . $where . ' OR ' . $linkedCustomerWhere . ')' : $where;
@@ -972,7 +977,8 @@ class ParentProject extends ApplicationModel {
     function create($params = null) {
         // Validate and sanitize input to ensure UTF-8 MB4 compatibility
         $company_name = isset($_POST['company_name']) ? $this->validateUTF8MB4($_POST['company_name']) : '';
-        $project_name = isset($_POST['project_name']) ? $this->validateUTF8MB4($_POST['project_name']) : '';
+        // お施主様名: spaces (half- and full-width) are removed on save
+        $project_name = isset($_POST['project_name']) ? $this->stripAllSpaces($this->validateUTF8MB4($_POST['project_name'])) : '';
         $requests = isset($_POST['requests']) ? $this->validateUTF8MB4($_POST['requests']) : '';
         $materials = isset($_POST['materials']) ? $this->validateUTF8MB4($_POST['materials']) : '';
         $features = isset($_POST['features']) ? $this->validateUTF8MB4($_POST['features']) : '';
@@ -1122,7 +1128,8 @@ class ParentProject extends ApplicationModel {
 
         // Partial update: use existing values when field not in $_POST or empty (avoid '' for datetime)
         $company_name = isset($_POST['company_name']) ? $this->validateUTF8MB4($_POST['company_name']) : (isset($old['company_name']) ? $old['company_name'] : '');
-        $project_name = isset($_POST['project_name']) ? $this->validateUTF8MB4($_POST['project_name']) : (isset($old['project_name']) ? $old['project_name'] : '');
+        // お施主様名: spaces (half- and full-width) are removed on save
+        $project_name = isset($_POST['project_name']) ? $this->stripAllSpaces($this->validateUTF8MB4($_POST['project_name'])) : (isset($old['project_name']) ? $old['project_name'] : '');
         $requests = isset($_POST['requests']) ? $this->validateUTF8MB4($_POST['requests']) : (isset($old['requests']) ? $old['requests'] : '');
         $materials = isset($_POST['materials']) ? $this->validateUTF8MB4($_POST['materials']) : (isset($old['materials']) ? $old['materials'] : '');
         $materialsMemo = isset($_POST['materials_memo'])
@@ -1392,13 +1399,14 @@ class ParentProject extends ApplicationModel {
      * Find parent_project by construction_number and customer_id. Returns row with id or null.
      */
     function get_by_construction_number_and_customer_id($project_name, $customer_id) {
-        $project_name = trim($project_name ?? '');
+        // お施主様名 is matched with spaces ignored (names are saved without spaces)
+        $project_name = $this->stripAllSpaces($project_name ?? '');
         $customer_id = intval($customer_id);
         if ($project_name === '' || $customer_id <= 0) {
             return null;
         }
         $query = sprintf(
-            "SELECT id FROM %s WHERE TRIM(COALESCE(project_name,'')) = '%s' AND customer_id = %d LIMIT 1",
+            "SELECT id FROM %s WHERE " . $this->sqlStripSpacesExpr("COALESCE(project_name,'')") . " = '%s' AND customer_id = %d LIMIT 1",
             $this->table,
             $this->quote($project_name),
             $customer_id
@@ -1444,7 +1452,7 @@ class ParentProject extends ApplicationModel {
         $branch_name = isset($customer['branch']) ? trim($customer['branch']) : '';
         $contact_name = isset($customer['name']) ? trim($customer['name']) : '';
         $request_date = $this->parse_request_date_to_datetime(isset($params['request_date']) ? $params['request_date'] : '');
-        $project_name = isset($params['project_name']) ? trim($params['project_name']) : '';
+        $project_name = isset($params['project_name']) ? $this->stripAllSpaces($params['project_name']) : '';
         $scale = isset($params['scale']) ? trim($params['scale']) : '';
         $type1 = isset($params['type1']) ? trim($params['type1']) : '';
         $request_type = isset($params['request_type']) ? trim($params['request_type']) : '';
@@ -2044,14 +2052,14 @@ class ParentProject extends ApplicationModel {
     }
 
     /**
-     * Find an existing building by 工事番号 or お施主様名 (exact, trimmed).
+     * Find an existing building by 工事番号 (exact, trimmed) or お施主様名 (exact, spaces ignored).
      * Prefers a construction_number match when both fields are provided.
      * Optional exclude_id skips the current building (for edit checks).
      */
     function findDuplicate($params = null) {
         $params = is_array($params) ? $params : array();
         $construction = isset($params['construction_number']) ? trim((string)$params['construction_number']) : '';
-        $projectName = isset($params['project_name']) ? trim((string)$params['project_name']) : '';
+        $projectName = isset($params['project_name']) ? $this->stripAllSpaces($params['project_name']) : '';
         $excludeId = isset($params['exclude_id']) ? intval($params['exclude_id']) : 0;
         if ($construction === '' && $projectName === '') {
             return array('status' => 'success', 'duplicate' => null, 'matched_by' => array());
@@ -2062,7 +2070,7 @@ class ParentProject extends ApplicationModel {
             $conds[] = "TRIM(p.construction_number) = '" . $this->quote($construction) . "'";
         }
         if ($projectName !== '') {
-            $conds[] = "TRIM(p.project_name) = '" . $this->quote($projectName) . "'";
+            $conds[] = $this->sqlStripSpacesExpr('p.project_name') . " = '" . $this->quote($projectName) . "'";
         }
 
         $excludeSql = $excludeId > 0 ? (' AND p.id <> ' . $excludeId) : '';
@@ -2089,7 +2097,7 @@ class ParentProject extends ApplicationModel {
             if ($construction !== '' && trim((string)($row['construction_number'] ?? '')) === $construction) {
                 $matchedBy[] = 'construction_number';
             }
-            if ($projectName !== '' && trim((string)($row['project_name'] ?? '')) === $projectName) {
+            if ($projectName !== '' && $this->stripAllSpaces($row['project_name'] ?? '') === $projectName) {
                 $matchedBy[] = 'project_name';
             }
             $row['matched_by'] = $matchedBy;

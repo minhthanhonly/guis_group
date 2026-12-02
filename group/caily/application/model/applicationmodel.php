@@ -944,6 +944,36 @@ class ApplicationModel extends Model {
         return '(' . implode(' OR ', array_unique($orParts)) . ')';
     }
 
+    /**
+     * Remove every space (half-width, full-width, tab, newline, NBSP) from a string.
+     */
+    protected function stripAllSpaces($str) {
+        return preg_replace('/[\s\x{00A0}\x{3000}]+/u', '', (string)$str);
+    }
+
+    protected function sqlStripSpacesExpr($field) {
+        return "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE($field, ' ', ''), '　', ''), CHAR(9), ''), CHAR(10), ''), CHAR(13), '')";
+    }
+
+    /**
+     * Space-insensitive partial match: spaces are ignored on both sides, so
+     * "(仮称) 二子1丁目PJ様" and "(仮称)二子1丁目PJ様" find each other.
+     */
+    protected function buildSpaceInsensitiveLikeWhere($rawKeyword, array $fields) {
+        $orParts = [];
+        foreach ($this->getSearchKeywordVariants($rawKeyword) as $variant) {
+            $stripped = $this->stripAllSpaces($variant);
+            if ($stripped === '') {
+                continue;
+            }
+            $kw = $this->quote(addcslashes($stripped, '%_\\'));
+            foreach ($fields as $field) {
+                $orParts[] = $this->sqlStripSpacesExpr($field) . " LIKE '%$kw%'";
+            }
+        }
+        return empty($orParts) ? '' : '(' . implode(' OR ', array_unique($orParts)) . ')';
+    }
+
     protected function getPaletteSearchQuery() {
         return isset($_GET['q']) ? trim((string)$_GET['q']) : '';
     }

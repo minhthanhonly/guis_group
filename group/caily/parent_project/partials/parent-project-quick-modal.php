@@ -95,7 +95,7 @@ $parentProjectQuickModalCanEdit = !empty($_SESSION['isProjectManager']);
                             <div class="col-12">
                                 <div class="mb-3 form-control-validation">
                                     <label class="form-label"><span data-i18n="工事番号">工事番号</span></label>
-                                    <input type="text" class="form-control" v-model="editingParentProject.construction_number" placeholder="工事番号を入力">
+                                    <input type="text" data-hankaku class="form-control" v-model="editingParentProject.construction_number" placeholder="工事番号を入力">
                                 </div>
                             </div>
                             <div class="col-12">
@@ -384,3 +384,4 @@ body:has(#editParentProjectModal.show) #globalCustomerModal {
     background-color: rgba(0, 0, 0, 0.45);
 }
 </style>
+<script src="/parent_project/assets/js/hankaku-input.js?v=<?=PROJECT_CACHE_VERSION?>"></script>

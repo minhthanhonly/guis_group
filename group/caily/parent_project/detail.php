@@ -2349,12 +2349,12 @@ $view->heading('建物詳細');
                                 </div>
                                 <div class="col-md-4 mb-3">
                                     <label class="form-label"><span data-i18n="メールアドレス">メールアドレス</span></label>
-                                    <input type="text" class="form-control" v-model="selectedCustomer.email" required>
+                                    <input type="text" data-hankaku class="form-control" v-model="selectedCustomer.email" required>
                                 </div>
                             
                                 <div class="col-md-4 mb-3">
                                     <label class="form-label"><span data-i18n="電話番号">電話番号</span></label>
-                                    <input type="text" class="form-control" v-model="selectedCustomer.tel" required>
+                                    <input type="text" data-hankaku class="form-control" v-model="selectedCustomer.tel" required>
                                 </div>
                                 <div class="col-md-4 mb-3">
                                     <label class="form-label">FAX</label>
@@ -2364,7 +2364,7 @@ $view->heading('建物詳細');
                                 <div class="col-md-4 mb-3">
                                     <label class="form-label"><span data-i18n="携帯番号">携帯番号</span></label>
                                     <div class="input-group">
-                                        <input type="text" class="form-control" v-model="selectedCustomer.phone" required>
+                                        <input type="text" data-hankaku class="form-control" v-model="selectedCustomer.phone" required>
                                     </div>
                                 </div>
                                 <div class="col-md-4 mb-3">

@@ -62,7 +62,7 @@ if (!$permModel->hasDepartmentPermission('project_add')) {
                         <div class="col-md-6">
                             <div class="mb-3 form-control-validation">
                                 <label class="form-label"><span data-i18n="工事番号">工事番号</span></label>
-                                <input type="text" class="form-control" v-model="parentProject.construction_number" @blur="onDuplicateFieldBlur">
+                                <input type="text" data-hankaku class="form-control" v-model="parentProject.construction_number" @blur="onDuplicateFieldBlur">
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -397,11 +397,11 @@ if (!$permModel->hasDepartmentPermission('project_add')) {
                                 </div>
                                 <div class="col-md-4 mb-3">
                                     <label class="form-label"><span data-i18n="メールアドレス">メールアドレス</span></label>
-                                    <input type="text" class="form-control" v-model="selectedCustomer.email" required>
+                                    <input type="text" data-hankaku class="form-control" v-model="selectedCustomer.email" required>
                                 </div>
                                 <div class="col-md-4 mb-3">
                                     <label class="form-label"><span data-i18n="電話番号">電話番号</span></label>
-                                    <input type="text" class="form-control" v-model="selectedCustomer.tel" required>
+                                    <input type="text" data-hankaku class="form-control" v-model="selectedCustomer.tel" required>
                                 </div>
                                 <div class="col-md-4 mb-3">
                                     <label class="form-label">FAX</label>
@@ -409,7 +409,7 @@ if (!$permModel->hasDepartmentPermission('project_add')) {
                                 </div>
                                 <div class="col-md-4 mb-3">
                                     <label class="form-label"><span data-i18n="携帯番号">携帯番号</span></label>
-                                    <input type="text" class="form-control" v-model="selectedCustomer.phone" required>
+                                    <input type="text" data-hankaku class="form-control" v-model="selectedCustomer.phone" required>
                                 </div>
                                 <div class="col-md-4 mb-3">
                                     <label class="form-label"><span data-i18n="郵便番号">郵便番号</span></label>
@@ -518,12 +518,12 @@ if (!$permModel->hasDepartmentPermission('project_add')) {
                             </div>
                             <div class="col-md-4 mb-3">
                                 <label class="form-label">メールアドレス</label>
-                                <input type="text" class="form-control" v-model="newCustomer.email" required>
+                                <input type="text" data-hankaku class="form-control" v-model="newCustomer.email" required>
                             </div>
                         
                             <div class="col-md-4 mb-3">
                                 <label class="form-label">電話番号</label>
-                                <input type="text" class="form-control" v-model="newCustomer.tel" required>
+                                <input type="text" data-hankaku class="form-control" v-model="newCustomer.tel" required>
                             </div>
                             <div class="col-md-4 mb-3">
                                 <label class="form-label">FAX</label>
@@ -533,7 +533,7 @@ if (!$permModel->hasDepartmentPermission('project_add')) {
                             <div class="col-md-4 mb-3">
                                 <label class="form-label">携帯番号</label>
                                 <div class="input-group">
-                                    <input type="text" class="form-control" v-model="newCustomer.phone" required>
+                                    <input type="text" data-hankaku class="form-control" v-model="newCustomer.phone" required>
                                 </div>
                             </div>
                             <div class="col-md-4 mb-3">
@@ -631,6 +631,7 @@ window.currentUser = {
 </script>
 <script src="https://cdn.jsdelivr.net/npm/vue@3.2.31"></script>
 <script src="assets/js/parent-project-error.js?v=<?=PROJECT_CACHE_VERSION?>"></script>
+<script src="assets/js/hankaku-input.js?v=<?=PROJECT_CACHE_VERSION?>"></script>
 <script src="assets/js/parent-project-tagify-options.js?v=<?=PROJECT_CACHE_VERSION?>"></script>
 <script src="assets/js/parent-project-customers-mixin.js?v=<?=PROJECT_CACHE_VERSION?>"></script>
 <script src="assets/js/parent-project-create.js?v=<?=PROJECT_CACHE_VERSION?>"></script> 
