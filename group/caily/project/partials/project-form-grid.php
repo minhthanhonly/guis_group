@@ -456,7 +456,7 @@
                             ?>
                             <!-- every department but 省エネ: the custom fields in the order of their sets -->
                             <?php $pfRenderCustomFields('all'); ?>
-                            <!-- 省エネ部署の案件: fixed order — 省エネ・申請関連, 申請提出先の審査機関, BELSのZEH等級, 面積確認,
+                            <!-- 省エネ部署の案件: fixed order — 省エネ・申請関連, 申請提出先の審査機関, BELSのZEH等級, 建物種類/対応, 面積確認,
                                  太陽光 年間日射地域区分, 省エネ向け資料, PJ No(旧), then any other custom field.
                                  (edit state of the 省エネ fields: energyEdit, see assets/js/project-energy-fields-mixin.js) -->
                             <template v-if="isEnergyDepartmentProject">

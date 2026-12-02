@@ -92,11 +92,11 @@
     }
     /**
      * 部署別項目 of 省エネ projects: 省エネ・申請関連 / [申請提出先の審査機関, BELSのZEH等級] /
-     * 面積確認, 太陽光 年間日射地域区分 / [省エネ向け資料] / PJ No(旧), then the other custom fields.
+     * 建物種類/対応, 面積確認, 太陽光 年間日射地域区分 / [省エネ向け資料] / PJ No(旧), then the other custom fields.
      */
     var ENERGY_CUSTOM_FIELD_ORDER = {
         top: ['省エネ・申請関連'].map(normalizeEnergyCustomFieldLabel),
-        middle: ['面積確認', '太陽光 年間日射地域区分'].map(normalizeEnergyCustomFieldLabel),
+        middle: ['建物種類/対応', '面積確認', '太陽光 年間日射地域区分'].map(normalizeEnergyCustomFieldLabel),
         rest: ['PJ No(旧)'].map(normalizeEnergyCustomFieldLabel)
     };
     var ENERGY_INLINE_EDIT_LABELS = ['面積確認'].map(normalizeEnergyCustomFieldLabel);
