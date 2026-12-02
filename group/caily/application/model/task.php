@@ -492,6 +492,31 @@ class Task extends ApplicationModel {
     /**
      * Recalculate drawing prices only when task is completed, or when leaving completed status.
      */
+    /**
+     * True when the task is 申請代行 of a 省エネ project (its presence sets 計算確認's 比率).
+     */
+    private function isEnergyApplicationTaskRow($taskRow) {
+        $title = isset($taskRow['title']) ? trim((string) $taskRow['title']) : '';
+        $projectId = isset($taskRow['project_id']) ? intval($taskRow['project_id']) : 0;
+        if ($title === '' || $projectId <= 0) {
+            return false;
+        }
+        $project = $this->fetchOne(sprintf(
+            "SELECT department_id FROM %sprojects WHERE id = %d LIMIT 1",
+            DB_PREFIX,
+            $projectId
+        ));
+        $departmentId = $project ? intval($project['department_id']) : 0;
+        if ($departmentId <= 0) {
+            return false;
+        }
+        if (!class_exists('Department')) {
+            require_once DIR_MODEL . 'department.php';
+        }
+        $rule = (new Department())->getEnergyApplicationTaskRule($departmentId);
+        return $rule !== null && $title === $rule['application_title'];
+    }
+
     private function shouldRecalcDrawingPricesForTask($taskRow, $oldRow = null) {
         if (!$taskRow || !is_array($taskRow)) {
             return false;
@@ -501,6 +526,10 @@ class Task extends ApplicationModel {
             return true;
         }
         if ($oldRow && $this->isDefaultTaskTitleWithAutoDrawingLink(isset($oldRow['title']) ? $oldRow['title'] : '')) {
+            return true;
+        }
+        // 省エネ: adding / renaming 申請代行 switches 計算確認 between 20% and 40%
+        if ($this->isEnergyApplicationTaskRow($taskRow) || ($oldRow && $this->isEnergyApplicationTaskRow($oldRow))) {
             return true;
         }
 
@@ -1676,6 +1705,13 @@ class Task extends ApplicationModel {
                 'message' => 'このタスクにはサブタスクが存在するため、削除できません。'
             ];
         }
+        // Shares of the other drawings change when a linked or default task goes away
+        $recalcAfterDelete = $projectId > 0 && (
+            $this->isDefaultTaskTitleWithAutoDrawingLink($old['title'] ?? '')
+            || $this->isLockedDefaultTaskWeight($old)
+            || $this->isEnergyApplicationTaskRow($old)
+            || $this->taskHasLinkedDrawings($old)
+        );
         $this->getDrawingModel()->deleteDrawingsForTask($id, $old);
 
         $result = $this->query_delete(['id' => $id]);
@@ -1717,7 +1753,7 @@ class Task extends ApplicationModel {
             $assignedUserIds = $this->convertIdsToUserIds($old['assigned_to']);
             $this->notifyTaskDeleted($id, $old['title'], $projectId, $assignedUserIds);
 
-            if ($this->isDefaultTaskTitleWithAutoDrawingLink($old['title'] ?? '') && $projectId > 0) {
+            if ($recalcAfterDelete) {
                 $this->getDrawingModel()->autoCalculateAllDrawingPricesForProject($projectId);
             }
 
