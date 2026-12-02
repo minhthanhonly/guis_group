@@ -14,9 +14,9 @@
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header flex-wrap gap-2">
-                    <h5 class="modal-title"><i class="fa fa-history me-2"></i>決済情報 履歴</h5>
+                    <h5 class="modal-title"><i class="fa fa-history me-2"></i>{{ translateLabel('決済情報 履歴') }}</h5>
                     <button type="button" class="btn-close" @click="closeBusinessDocumentLogModal"></button>
-                    <div class="w-100 bd-log-filters" role="group" aria-label="種類で絞り込み">
+                    <div class="w-100 bd-log-filters" role="group" :aria-label="translateLabel('種類で絞り込み')">
                         <button v-for="opt in bdLogFilterOptions" :key="'bdf-' + opt.value" type="button"
                                 class="btn btn-sm" :class="bdLogFilter === opt.value ? 'btn-primary' : 'btn-outline-secondary'"
                                 :disabled="opt.value !== '' && opt.count === 0"
@@ -63,11 +63,11 @@
                     </div>
                     <div v-if="businessDocumentLogGroups.length === 0" class="text-muted text-center py-4">
                         <i class="fa fa-inbox d-block mb-2 fs-3 opacity-50"></i>
-                        {{ bdLogFilter ? 'この種類の履歴はありません。' : '決済情報の履歴はありません。' }}
+                        {{ bdLogFilter ? translateLabel('この種類の履歴はありません。') : translateLabel('決済情報の履歴はありません。') }}
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" @click="closeBusinessDocumentLogModal">閉じる</button>
+                    <button type="button" class="btn btn-secondary" @click="closeBusinessDocumentLogModal">{{ translateLabel('閉じる') }}</button>
                 </div>
             </div>
         </div>

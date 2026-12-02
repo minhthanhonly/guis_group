@@ -74,7 +74,7 @@ if($_SESSION['show_project'] == 0){
             </div>
 
             <!-- Left Column - Project Details -->
-            <div class="col-xl-8">
+            <div class="col-xl-8 mb-4 mb-xl-0">
                 <!-- The page itself is read-only: 編集 opens the shared form dialog
                      (partials/project-form-modal.php), which renders the same field markup. -->
                 <div class="card project-detail-card" :class="{ 'edit-mode': isEditMode }">

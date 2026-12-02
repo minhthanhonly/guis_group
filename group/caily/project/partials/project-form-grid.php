@@ -10,7 +10,7 @@
                         <div class="row g-3 project-detail-grid project-form-grid" v-if="project">
                             <!-- 建物情報: opens the shared building modal (read-only; 編集 inside it when permitted) -->
                             <div v-if="project.parent_project_id" class="col-12 mb-2">
-                                <button type="button" class="btn btn-outline-primary btn-sm" @click="openParentProjectInfoModal" title="建物情報">
+                                <button type="button" class="btn btn-outline-primary btn-sm" @click="openParentProjectInfoModal" :title="translateLabel('建物情報')">
                                     <i class="fa fa-building me-1"></i> <span data-i18n="建物情報">建物情報</span>
                                 </button>
                             </div>
@@ -35,7 +35,7 @@
                             <div class="pd-col">
                             <div class="pd-section">
                             <div class="col-12 project-form-section">
-                                <h6 class="project-form-section-title"><span data-i18n="基本情報">基本情報</span> <span v-if="!isEditMode && inlineSaveStatus.basic === 'loading'" class="text-muted ms-1" title="保存中"><i class="fa fa-spinner fa-spin"></i></span><span v-else-if="!isEditMode && inlineSaveStatus.basic === 'saved'" class="text-success ms-1" title="保存済み"><i class="fa fa-check-circle"></i></span></h6>
+                                <h6 class="project-form-section-title"><span data-i18n="基本情報">基本情報</span> <span v-if="!isEditMode && inlineSaveStatus.basic === 'loading'" class="text-muted ms-1" :title="translateLabel('保存中')"><i class="fa fa-spinner fa-spin"></i></span><span v-else-if="!isEditMode && inlineSaveStatus.basic === 'saved'" class="text-success ms-1" :title="translateLabel('保存済み')"><i class="fa fa-check-circle"></i></span></h6>
                             </div>
                             <!-- 部署: chosen in the form when creating (it decides the fields below); shown read-only when editing -->
                             <div class="col-md-12" v-if="isEditMode">
@@ -84,7 +84,7 @@
                                 <div>
                                     <!-- For Kadai projects, show waiting status -->
                                     <div v-if="project.is_kadai == 1 && project.status !== 'cancelled'">
-                                        <span class="badge bg-warning">承認待ち</span>
+                                        <span class="badge bg-warning">{{ translateLabel('承認待ち') }}</span>
                                     </div>
                                     <!-- For normal projects, show actual status -->
                                     <div v-else>
@@ -93,7 +93,7 @@
                                                     :class="getStatusButtonClass(project.status)"
                                                     id="statusDropdown"
                                                     data-bs-toggle="dropdown" aria-expanded="false">
-                                                {{ getStatusLabel(project.status) || '選択してください' }}
+                                                {{ getStatusLabel(project.status) || translateLabel('選択してください') }}
                                             </button>
                                             <ul class="dropdown-menu">
                                                 <li v-for="status in editableStatuses" :key="status.value">
@@ -116,7 +116,7 @@
                                 <template v-if="isEditMode">
                                     <div class="d-flex align-items-center gap-2">
                                         <input type="text" class="form-control tagify" v-model="project.project_order_type" id="project_order_type" name="project_order_type" required>
-                                        <button class="btn btn-outline-secondary btn-sm" type="button" @click="clearTagifyTags('project_order_type')" title="すべて削除"><i class="fa fa-times"></i></button>
+                                        <button class="btn btn-outline-secondary btn-sm" type="button" @click="clearTagifyTags('project_order_type')" :title="translateLabel('すべて削除')"><i class="fa fa-times"></i></button>
                                     </div>
                                     <div v-if="validationErrors.project_order_type" class="invalid-feedback d-block">{{ validationErrors.project_order_type }}</div>
                                 </template>
@@ -137,19 +137,19 @@
                                                 :class="getPriorityButtonClass(project.priority)"
                                                 id="priorityDropdown"
                                                 data-bs-toggle="dropdown" aria-expanded="false">
-                                            {{ getPriorityLabel(project.priority) }}
+                                            {{ translateLabel(getPriorityLabel(project.priority)) }}
                                         </button>
                                         <ul class="dropdown-menu">
                                             <li v-for="priority in priorities" :key="priority.value">
                                                 <a class="dropdown-item waves-effect" href="javascript:void(0);" 
                                                 @click="selectPriority(priority.value)">
-                                                    {{ priority.label }}
+                                                    {{ translateLabel(priority.label) }}
                                                 </a>
                                             </li>
                                         </ul>
                                     </div>
                                     <div v-else>
-                                        <span class="badge" :class="getPriorityBadgeClass(project.priority)">{{ getPriorityLabel(project.priority) }}</span>
+                                        <span class="badge" :class="getPriorityBadgeClass(project.priority)">{{ translateLabel(getPriorityLabel(project.priority)) }}</span>
                                     </div>
                                 </div>
                             </div>
@@ -201,7 +201,7 @@
                             </div>
                             <div class="pd-section" v-show="showSection('schedule')">
                             <div class="col-12 project-form-section" v-show="showSection('schedule')">
-                                <h6 class="project-form-section-title"><span data-i18n="スケジュール">スケジュール</span> <span v-if="!isEditMode && inlineSaveStatus.schedule === 'loading'" class="text-muted ms-1" title="保存中"><i class="fa fa-spinner fa-spin"></i></span><span v-else-if="!isEditMode && inlineSaveStatus.schedule === 'saved'" class="text-success ms-1" title="保存済み"><i class="fa fa-check-circle"></i></span></h6>
+                                <h6 class="project-form-section-title"><span data-i18n="スケジュール">スケジュール</span> <span v-if="!isEditMode && inlineSaveStatus.schedule === 'loading'" class="text-muted ms-1" :title="translateLabel('保存中')"><i class="fa fa-spinner fa-spin"></i></span><span v-else-if="!isEditMode && inlineSaveStatus.schedule === 'saved'" class="text-success ms-1" :title="translateLabel('保存済み')"><i class="fa fa-check-circle"></i></span></h6>
                             </div>
                             <div class="col-12" v-show="showField('yotei')">
                                 <label class="form-label"><span data-i18n="予定工程">予定工程</span></label>
@@ -214,7 +214,7 @@
                                             </select>
                                         </div>
                                     </div>
-                                    <div class="text-muted">～</div>
+                                    <div class="text-muted">{{ translateLabel('～') }}</div>
                                     <div>
                                         <div class="d-flex gap-1">
                                             <input type="text" class="form-control yotei-month-input" style="min-width: 9rem;" id="yotei_to_month_picker" :value="yoteiDraft.to_month" autocomplete="off" placeholder="YYYY-MM">
@@ -242,7 +242,7 @@
                                     <span data-i18n="期限日(実納期)">期限日(実納期)</span>
                                 </label>
                                 <div class="pd-deadline-badges">
-                                    <span v-if="getTimeRemaining()" :class="'badge ' + getTimeRemaining().class"  :title="getTimeRemaining().isOverdue ? '期限を超過しています' : '残り時間'"> {{ getTimeRemaining().text }} </span>
+                                    <span v-if="getTimeRemaining()" :class="'badge ' + getTimeRemaining().class"  :title="getTimeRemaining().isOverdue ? translateLabel('期限を超過しています') : translateLabel('残り時間')"> {{ getTimeRemaining().text }} </span>
                                 </div>
                                 <template v-if="isEditMode">
                                     <div class="input-group">
@@ -270,7 +270,7 @@
                                     <span v-if="isEditMode && project.end_date && project.tantou === 'CAILY' && !isEnergyDepartmentProject" class="text-danger">*</span>
                                 </label>
                                 <div class="pd-deadline-badges">
-                                    <span v-if="cailyNoukiTimeRemaining()" :class="'badge ' + cailyNoukiTimeRemaining().class" :title="cailyNoukiTimeRemaining().isOverdue ? '期限を超過しています' : '残り時間'"> {{ cailyNoukiTimeRemaining().text }} </span>
+                                    <span v-if="cailyNoukiTimeRemaining()" :class="'badge ' + cailyNoukiTimeRemaining().class" :title="cailyNoukiTimeRemaining().isOverdue ? translateLabel('期限を超過しています') : translateLabel('残り時間')"> {{ cailyNoukiTimeRemaining().text }} </span>
                                     <span v-if="getNoukiJudgmentBadge('caily')" :class="'badge ' + getNoukiJudgmentBadge('caily').className"> {{ translateLabel(getNoukiJudgmentBadge('caily').textKey) }} </span>
                                 </div>
                                 <div v-if="isEditMode">
@@ -303,7 +303,7 @@
                                     <span v-if="isEditMode && canEditGuisFields && project.end_date && project.tantou === 'GUIS' && !isEnergyDepartmentProject" class="text-danger">*</span>
                                 </label>
                                 <div class="pd-deadline-badges">
-                                    <span v-if="guisNoukiTimeRemaining()" :class="'badge ' + guisNoukiTimeRemaining().class" :title="guisNoukiTimeRemaining().isOverdue ? '期限を超過しています' : '残り時間'"> {{ guisNoukiTimeRemaining().text }} </span>
+                                    <span v-if="guisNoukiTimeRemaining()" :class="'badge ' + guisNoukiTimeRemaining().class" :title="guisNoukiTimeRemaining().isOverdue ? translateLabel('期限を超過しています') : translateLabel('残り時間')"> {{ guisNoukiTimeRemaining().text }} </span>
                                     <span v-if="getNoukiJudgmentBadge('guis')" :class="'badge ' + getNoukiJudgmentBadge('guis').className"> {{ translateLabel(getNoukiJudgmentBadge('guis').textKey) }} </span>
                                 </div>
                                 <div v-if="isEditMode && canEditGuisFields">
@@ -327,7 +327,7 @@
                                         <label class="form-check-label" for="guis_nouki_status_view"><span data-i18n="納品済み">納品済み</span></label>
                                     </div>
                                     <div class="mt-1" v-else>
-                                        <span class="badge bg-secondary">{{ project.guis_nouki_status || '未納品' }}</span>
+                                        <span class="badge bg-secondary">{{ translateLabel(project.guis_nouki_status || '未納品') }}</span>
                                     </div>
                                 </div>
                             </div>
@@ -341,7 +341,7 @@
                             </div>
                             <div class="col-12" v-for="row in namedDefaultTaskRows.filter(r => r.task && r.task.id)" :key="'ndt_' + row.key">
                                 <label class="form-label">
-                                    <a v-if="row.task && row.task.id" class="text-reset text-decoration-none" :href="'task.php?project_id=' + project.id + '&task_id=' + row.task.id" title="タスクへ">{{ translateLabel(row.title) }} <i class="fa fa-arrow-up-right-from-square small text-muted"></i></a>
+                                    <a v-if="row.task && row.task.id" class="text-reset text-decoration-none" :href="'task.php?project_id=' + project.id + '&task_id=' + row.task.id" :title="translateLabel('タスクへ')">{{ translateLabel(row.title) }} <i class="fa fa-arrow-up-right-from-square small text-muted"></i></a>
                                     <span v-else>{{ translateLabel(row.title) }}</span>
                                 </label>
                                 <div class="pd-default-task">
@@ -363,7 +363,7 @@
                                 <label class="form-label"><span data-i18n="チーム">チーム</span></label>
                                 <div class="d-flex align-items-center gap-2">
                                     <input v-if="isEditMode" id="team_tags" class="form-control" />
-                                    <button v-if="isEditMode" class="btn btn-outline-secondary btn-sm" type="button" @click="clearTagifyTags('team')" title="すべて削除"><i class="fa fa-times"></i></button>
+                                    <button v-if="isEditMode" class="btn btn-outline-secondary btn-sm" type="button" @click="clearTagifyTags('team')" :title="translateLabel('すべて削除')"><i class="fa fa-times"></i></button>
                                     <div v-else>
                                         <span v-if="project.team_list && project.team_list.length > 0" class="d-flex flex-wrap gap-1">
                                             <span v-for="team in project.team_list" :key="team.id" class="badge bg-info">{{ team.name }}</span>
@@ -377,7 +377,7 @@
                                 <label class="form-label"><span v-show="!isEnergyDepartmentProject" data-i18n="管理">管理</span><span v-show="isEnergyDepartmentProject" data-i18n="担当者">担当者</span></label>
                                 <div v-if="isEditMode" class="d-flex align-items-center gap-2">
                                     <input class="form-control" type="text" id="manager_tags" name="manager_tags">
-                                    <button class="btn btn-outline-secondary btn-sm" type="button" @click="clearTagifyTags('manager')" title="すべて削除"><i class="fa fa-times"></i></button>
+                                    <button class="btn btn-outline-secondary btn-sm" type="button" @click="clearTagifyTags('manager')" :title="translateLabel('すべて削除')"><i class="fa fa-times"></i></button>
                                 </div>
                                 <div class="d-flex align-items-center flex-wrap gap-2" v-else-if="managers && managers.length > 0">
                                     <div v-for="member in managers" :key="member.userid"
@@ -406,7 +406,7 @@
                                 <label class="form-label"><span data-i18n="メンバー">メンバー</span></label>
                                 <div v-if="isEditMode" class="d-flex align-items-center gap-2">
                                     <input class="form-control" type="text" id="members_tags" name="members_tags">
-                                    <button class="btn btn-outline-secondary btn-sm" type="button" @click="clearTagifyTags('members')" title="すべて削除"><i class="fa fa-times"></i></button>
+                                    <button class="btn btn-outline-secondary btn-sm" type="button" @click="clearTagifyTags('members')" :title="translateLabel('すべて削除')"><i class="fa fa-times"></i></button>
                                 </div>
                                 <div class="d-flex flex-wrap gap-2 align-items-center" v-else-if="members.length > 0">
                                     <div v-for="member in members" :key="member.userid"
@@ -434,7 +434,7 @@
                             </div>
                             <div class="pd-section" v-show="(isEditMode ? (customFields && customFields.length > 0) : getCustomFieldsForView().length > 0) || (isEnergyDepartmentProject && showSection('energy'))">
                             <div class="col-12 project-form-section" v-if="(isEditMode ? (customFields && customFields.length > 0) : getCustomFieldsForView().length > 0) || (isEnergyDepartmentProject && showSection('energy'))">
-                                <h6 class="project-form-section-title"><span data-i18n="部署別項目">部署別項目</span> <span v-if="!isEditMode && inlineSaveStatus.custom === 'loading'" class="text-muted ms-1" title="保存中"><i class="fa fa-spinner fa-spin"></i></span><span v-else-if="!isEditMode && inlineSaveStatus.custom === 'saved'" class="text-success ms-1" title="保存済み"><i class="fa fa-check-circle"></i></span></h6>
+                                <h6 class="project-form-section-title"><span data-i18n="部署別項目">部署別項目</span> <span v-if="!isEditMode && inlineSaveStatus.custom === 'loading'" class="text-muted ms-1" :title="translateLabel('保存中')"><i class="fa fa-spinner fa-spin"></i></span><span v-else-if="!isEditMode && inlineSaveStatus.custom === 'saved'" class="text-success ms-1" :title="translateLabel('保存済み')"><i class="fa fa-check-circle"></i></span></h6>
                             </div>
                             <?php
                             // One group of custom fields (see getCustomFieldGroup in project-form-mixin.js): its own
@@ -465,7 +465,7 @@
                                     <label class="form-label"><span data-i18n="申請提出先の審査機関">申請提出先の審査機関</span></label>
                                     <div v-if="isEditMode" class="d-flex align-items-center gap-2">
                                         <input type="text" class="form-control tagify" id="project_energy_review_agency_tags" name="project_energy_review_agency_tags">
-                                        <button class="btn btn-outline-secondary btn-sm" type="button" @click="clearEnergyAgencyTags" title="すべて削除"><i class="fa fa-times"></i></button>
+                                        <button class="btn btn-outline-secondary btn-sm" type="button" @click="clearEnergyAgencyTags" :title="translateLabel('すべて削除')"><i class="fa fa-times"></i></button>
                                     </div>
                                     <div v-else class="d-flex flex-wrap gap-1 align-items-center" style="min-height:38px;">
                                         <span v-for="item in energyReviewAgencyList" :key="'ag_' + item"
@@ -503,7 +503,7 @@
                                         </div>
                                         <div class="mt-2" v-if="energyEdit.flags['その他']">
                                             <input type="text" class="form-control" v-model="energyEdit.memo"
-                                                   placeholder="その他メモ" maxlength="500">
+                                                   :placeholder="translateLabel('その他メモ')" maxlength="500">
                                         </div>
                                     </template>
                                     <div v-else>
@@ -520,13 +520,13 @@
                                                        @change="onEnergyMaterialToggle(opt, $event)">
                                                 <input v-else class="form-check-input pf-readonly-check" type="checkbox" tabindex="-1"
                                                        :checked="selectedEnergyMaterialLabels.indexOf(opt) !== -1" @click.prevent>
-                                                <label class="form-check-label" :for="canEditProject ? ('pd_energy_material_' + opt) : null">{{ opt }}<span v-if="!canEditProject && opt === 'その他' && project.energy_materials_memo && selectedEnergyMaterialLabels.indexOf('その他') !== -1"
+                                                <label class="form-check-label" :for="canEditProject ? ('pd_energy_material_' + opt) : null">{{ translateLabel(opt) }}<span v-if="!canEditProject && opt === 'その他' && project.energy_materials_memo && selectedEnergyMaterialLabels.indexOf('その他') !== -1"
                                                       class="small text-muted ms-1">({{ project.energy_materials_memo }})</span></label>
                                             </div>
                                         </div>
                                         <!-- その他メモ: typed on the page while その他 is ticked -->
                                         <div class="mt-2" v-if="canEditProject && selectedEnergyMaterialLabels.indexOf('その他') !== -1">
-                                            <input type="text" class="form-control form-control-sm" placeholder="その他メモ" maxlength="500"
+                                            <input type="text" class="form-control form-control-sm" :placeholder="translateLabel('その他メモ')" maxlength="500"
                                                    :value="project.energy_materials_memo || ''" :disabled="savingEnergyMaterials"
                                                    @change="onEnergyMaterialMemoChange($event)">
                                         </div>
@@ -543,7 +543,7 @@
                                 <label class="form-label"><span data-i18n="タグ">タグ</span><i class="fa fa-question-circle text-muted ms-2" 
                                 data-bs-toggle="tooltip" 
                                 data-bs-placement="top" 
-                                title="タグは案件の探す時に使用します。"></i></label>
+                                :title="translateLabel('タグは案件の探す時に使用します。')"></i></label>
                                 <div class="d-flex align-items-center gap-2">
                                     <input type="text" class="form-control tagify" v-model="project.tags" id="project_tags" name="project_tags" @input="updateTags">
                                 </div>

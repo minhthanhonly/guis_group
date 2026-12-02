@@ -112,12 +112,12 @@ if($_SESSION['show_project'] == 0){
                     <div class="col-md-3 col-6">
                     <label class="form-label form-label-sm mb-0 text-nowrap" data-i18n="受注形態">受注形態</label>
                     <select class="form-select form-select-sm" id="filterProjectOrderType">
-                        <option value="">すべて</option>
+                        <option value="">{{ translateLabel('すべて') }}</option>
                         <!-- 省エネ: すべて / 新規 / 修正 only (options hidden, not removed, so other departments' values survive the re-render) -->
-                        <option value="contract" v-show="!isEnergyDepartmentTab">契約図</option>
-                        <option value="new">{{ isEnergyDepartmentTab ? '新規' : '新規・実施図' }}</option>
-                        <option value="edit">修正</option>
-                        <option value="other" v-show="!isEnergyDepartmentTab">その他</option>
+                        <option value="contract" v-show="!isEnergyDepartmentTab">{{ translateLabel('契約図') }}</option>
+                        <option value="new">{{ isEnergyDepartmentTab ? translateLabel('新規') : translateLabel('新規・実施図') }}</option>
+                        <option value="edit">{{ translateLabel('修正') }}</option>
+                        <option value="other" v-show="!isEnergyDepartmentTab">{{ translateLabel('その他') }}</option>
                     </select>
                     </div>
                     <div class="col-md-3 col-6" v-show="!isEnergyDepartmentTab">
@@ -135,22 +135,22 @@ if($_SESSION['show_project'] == 0){
                     </div>
                     <div class="col-md-3 col-6">
                     <label class="form-label form-label-sm mb-0 text-nowrap" data-i18n="担当者">担当者</label>
-                    <select class="form-select form-select-sm" id="filterAssignee" title="案件のメンバー・管理者">
+                    <select class="form-select form-select-sm" id="filterAssignee" :title="translateLabel('案件のメンバー・管理者')">
                         <option value="" data-i18n="すべて">すべて</option>
                     </select>
                     </div>
                     <div class="col-md-3 col-6">
                     <label class="form-label form-label-sm mb-0 text-nowrap" data-i18n="会社">会社</label>
                     <select class="form-select form-select-sm" id="filterCompany" multiple>
-                        <option value="daito">大東</option>
-                        <option value="token">東建</option>
-                        <option value="other">他社</option>
+                        <option value="daito">{{ translateLabel('大東') }}</option>
+                        <option value="token">{{ translateLabel('東建') }}</option>
+                        <option value="other">{{ translateLabel('他社') }}</option>
                     </select>
                     </div>
                     <div class="col-md-3 col-6" v-show="!isEnergyDepartmentTab">
                     <label class="form-label form-label-sm mb-0 text-nowrap" data-i18n="担当">担当</label>
                     <select class="form-select form-select-sm" id="filterTantou">
-                        <option value="">すべて</option>
+                        <option value="">{{ translateLabel('すべて') }}</option>
                         <option value="CAILY">CAILY</option>
                         <option value="GUIS">GUIS</option>
                     </select>
@@ -162,7 +162,7 @@ if($_SESSION['show_project'] == 0){
                         class="form-control form-control-sm"
                         id="filterKeyword"
                         data-i18n="案件名、工事番号、支店名など（複数はカンマ区切り）"
-                        placeholder="案件名、工事番号、支店名など（複数はカンマ区切り）">
+                        :placeholder="translateLabel('案件名、工事番号、支店名など（複数はカンマ区切り）')">
                     </div>
                     <div class="col-md-2 col-6">
                     <label class="form-label form-label-sm mb-0 text-nowrap" data-i18n="案件ID">案件ID</label>
@@ -192,7 +192,7 @@ if($_SESSION['show_project'] == 0){
 
                 <div class="d-flex align-items-center gap-2 mb-2 mt-4">
                     <select class="form-select form-select-sm w-auto" id="statusSelectMode"
-                            title="選択モード"
+                            :title="translateLabel('選択モード')"
                             :value="statusSelectMode" @change="setStatusSelectMode($event.target.value)">
                         <option value="single" data-i18n="単一選択">単一選択</option>
                         <option value="multiple" data-i18n="複数選択">複数選択</option>
@@ -228,11 +228,11 @@ if($_SESSION['show_project'] == 0){
                     </button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="projectFilterResetPrefsBtn"
                             data-bs-toggle="offcanvas" data-bs-target="#offcanvasProjectFilterResetPrefs"
-                            aria-controls="offcanvasProjectFilterResetPrefs" title="フィルター設定">
+                            aria-controls="offcanvasProjectFilterResetPrefs" :title="translateLabel('フィルター設定')">
                         <i class="fa fa-sliders-h me-1"></i><span data-i18n="フィルター設定">フィルター設定</span>
                         </button>
                     <span id="projectFilterKeepOnResetTourTarget"></span>
-                    <button type="button" class="btn btn-sm btn-success" id="projectExportExcelBtn" :disabled="!selectedDepartment || loading" @click="exportProjectListExcel" title="Excel出力">
+                    <button type="button" class="btn btn-sm btn-success" id="projectExportExcelBtn" :disabled="!selectedDepartment || loading" @click="exportProjectListExcel" :title="translateLabel('Excel出力')">
                         <i class="fa fa-file-excel me-1"></i><span data-i18n="Excel出力">Excel出力</span>
                     </button>
                 </div>
@@ -286,7 +286,7 @@ if($_SESSION['show_project'] == 0){
                     <input class="form-check-input" type="checkbox" id="noteDisplayFullHeightSwitch"
                            v-model="noteDisplayFullHeight" @change="onNoteDisplayFullHeightChange">
                     <label class="form-check-label" for="noteDisplayFullHeightSwitch" data-i18n="メモを全部表示"
-                           title="GUISメモ・CAILYメモの高さを制限せず、すべてのメモを表示します">メモを全部表示</label>
+                           :title="translateLabel('GUISメモ・CAILYメモの高さを制限せず、すべてのメモを表示します')">{{ translateLabel('メモを全部表示') }}</label>
                 </div>
                 <div class="dropdown" id="projectListSortTourTarget">
                     <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="projectListSortDropdown"
@@ -346,7 +346,7 @@ if($_SESSION['show_project'] == 0){
                         class="btn btn-sm btn-outline-primary"
                         id="saveDeptColumnDefaultBtn"
                         data-pl-reset="save-dept-default"
-                        title="現在の列設定をこの部署のデフォルトとして保存">
+                        :title="translateLabel('現在の列設定をこの部署のデフォルトとして保存')">
                     <i class="fa fa-save me-1"></i><span data-i18n="部署のデフォルトとして保存">部署のデフォルトとして保存</span>
                 </button>
                 <?php endif; ?>
@@ -359,13 +359,13 @@ if($_SESSION['show_project'] == 0){
 
     <!-- Fixed action buttons (shown when scroll reaches projectTableCard) -->
     <div class="position-fixed d-none d-flex gap-2" id="projectFloatActions" style="bottom: 10px; left: 6rem; z-index: 1050;">
-        <button type="button" class="btn btn-sm btn-primary rounded-pill shadow-lg" id="projectFilterFloatBtn" data-bs-toggle="offcanvas" data-bs-target="#offcanvasProjectFilter" aria-controls="offcanvasProjectFilter" title="高度なフィルター">
+        <button type="button" class="btn btn-sm btn-primary rounded-pill shadow-lg" id="projectFilterFloatBtn" data-bs-toggle="offcanvas" data-bs-target="#offcanvasProjectFilter" aria-controls="offcanvasProjectFilter" :title="translateLabel('高度なフィルター')">
             <i class="fa fa-filter me-1"></i> <span data-i18n="高度なフィルター">高度なフィルター</span>
         </button>
     </div>
 
     <!-- Shepherd Tour reopen button -->
-    <button type="button" id="projectListTourBtn" class="btn btn-warning rounded-circle position-fixed shadow-lg" title="UIガイド / Hướng dẫn UI" aria-label="UIガイド">
+    <button type="button" id="projectListTourBtn" class="btn btn-warning rounded-circle position-fixed shadow-lg" :title="translateLabel('UIガイド / Hướng dẫn UI')" :aria-label="translateLabel('UIガイド')">
         <i class="fas fa-map-signs"></i>
     </button>
 
@@ -374,7 +374,7 @@ if($_SESSION['show_project'] == 0){
     <div class="offcanvas offcanvas-bottom" tabindex="-1" id="offcanvasProjectFilter" aria-labelledby="offcanvasProjectFilterLabel" style="height: 40rem;">
         <div class="offcanvas-header border-bottom">
             <h5 class="offcanvas-title" id="offcanvasProjectFilterLabel"><i class="fa fa-filter me-2"></i><span data-i18n="高度なフィルター">高度なフィルター</span></h5>
-            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="閉じる"></button>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" :aria-label="translateLabel('閉じる')"></button>
         </div>
         <div class="offcanvas-body overflow-auto" id="projectFilterOffcanvasBody">
             <!-- Nội dung #projectFilterBox sẽ được chuyển vào đây khi mở offcanvas -->
@@ -388,11 +388,11 @@ if($_SESSION['show_project'] == 0){
             <h5 class="offcanvas-title" id="offcanvasProjectFilterResetPrefsLabel">
                 <i class="fa fa-sliders-h me-2"></i><span data-i18n="フィルター設定">フィルター設定</span>
             </h5>
-            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="閉じる"></button>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" :aria-label="translateLabel('閉じる')"></button>
         </div>
         <div class="offcanvas-body d-flex flex-column">
             <p class="text-muted small mb-3" data-i18n="チェックした項目は「リセット」後も値が保持されます。">
-                チェックした項目は「リセット」後も値が保持されます。
+                {{ translateLabel('チェックした項目は「リセット」後も値が保持されます。') }}
             </p>
             <div id="projectFilterResetPrefsList" class="flex-grow-1 overflow-auto"></div>
             <div class="d-flex gap-2 mt-3 pt-3 border-top">
@@ -420,7 +420,7 @@ if($_SESSION['show_project'] == 0){
                     <div class="mb-3">
                         <label class="form-label" for="dateRangeFilterField" data-i18n="日付項目">日付項目</label>
                         <select class="form-select" id="dateRangeFilterField">
-                            <option value="">選択してください</option>
+                            <option value="">{{ translateLabel('選択してください') }}</option>
                         </select>
                     </div>
                     <div class="row g-2">
@@ -476,16 +476,16 @@ if($_SESSION['show_project'] == 0){
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title">削除確認</h5>
+                    <h5 class="modal-title">{{ translateLabel('削除確認') }}</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <p>本当にこのプロジェクトを削除しますか？</p>
-                    <p class="text-danger">この操作は取り消せません。</p>
+                    <p>{{ translateLabel('本当にこのプロジェクトを削除しますか？') }}</p>
+                    <p class="text-danger">{{ translateLabel('この操作は取り消せません。') }}</p>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">キャンセル</button>
-                    <button type="button" class="btn btn-danger" @click="confirmDelete">削除</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ translateLabel('キャンセル') }}</button>
+                    <button type="button" class="btn btn-danger" @click="confirmDelete">{{ translateLabel('削除') }}</button>
                 </div>
             </div>
         </div>
@@ -506,7 +506,7 @@ if($_SESSION['show_project'] == 0){
                     <input type="hidden" id="editParentConstructionProjectId">
                     <div class="mb-3">
                         <label class="form-label" for="editParentConstructionNumberInput"><span data-i18n="工事番号">工事番号</span></label>
-                        <input type="text" class="form-control" id="editParentConstructionNumberInput" autocomplete="off" placeholder="工事番号を入力">
+                        <input type="text" class="form-control" id="editParentConstructionNumberInput" autocomplete="off" :placeholder="translateLabel('工事番号を入力')">
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -534,12 +534,12 @@ if($_SESSION['show_project'] == 0){
             <div class="d-flex align-items-center justify-content-between w-100">
                 <div class="d-flex align-items-center">
                     <i class="fa fa-tasks me-2"></i>
-                    <span class="fw-bold">課題案件キュー</span>
+                    <span class="fw-bold">{{ translateLabel('課題案件キュー') }}</span>
                     <span v-if="selectedDepartment" class="ms-2 small opacity-75">({{ selectedDepartment.name }})</span>
                     <span class="badge bg-warning ms-2" v-if="kadaiProjects.length > 0">{{ kadaiProjects.length }}</span>
                 </div>
                     <div class="d-flex align-items-center">
-                        <button class="btn btn-sm btn-outline-warning me-2" @click.stop="refreshKadaiQueue" title="更新">
+                        <button class="btn btn-sm btn-outline-warning me-2" @click.stop="refreshKadaiQueue" :title="translateLabel('更新')">
                             <i class="fa fa-refresh"></i>
                         </button>
                         <i class="fa fa-chevron-up" :class="{ 'fa-chevron-down': !isKadaiQueueExpanded }"></i>
@@ -550,13 +550,13 @@ if($_SESSION['show_project'] == 0){
                             <div class="kadai-queue-content" v-show="isKadaiQueueExpanded">
                         <div v-if="!selectedDepartment" class="text-center py-3 text-muted">
                             <i class="fa fa-building fa-2x mb-2"></i>
-                            <p class="mb-0">部署を選択してください</p>
-                            <small class="text-muted">部署を選択すると課題案件が表示されます</small>
+                            <p class="mb-0">{{ translateLabel('部署を選択してください') }}</p>
+                            <small class="text-muted">{{ translateLabel('部署を選択すると課題案件が表示されます') }}</small>
                         </div>
                         
                         <div v-else-if="kadaiProjects.length === 0" class="text-center py-3 text-muted">
                             <i class="fa fa-inbox fa-2x mb-2"></i>
-                            <p class="mb-0">課題案件はありません</p>
+                            <p class="mb-0">{{ translateLabel('課題案件はありません') }}</p>
                         </div>
                         
                         <div v-else class="kadai-queue-list">
@@ -564,23 +564,23 @@ if($_SESSION['show_project'] == 0){
                     <div class="d-flex align-items-center justify-content-between">
                         <div class="flex-grow-1">
                             <div class="d-flex align-items-center mb-1">
-                                <span class="badge bg-warning me-2">課題</span>
-                                <span class="badge bg-info">承認待ち</span>
+                                <span class="badge bg-warning me-2">{{ translateLabel('課題') }}</span>
+                                <span class="badge bg-info">{{ translateLabel('承認待ち') }}</span>
                             </div>
                             <h6 class="mb-1 text-truncate" :title="project.name">{{ project.name }}</h6>
                             <div class="small text-muted">
                                 <span class="me-2" :title="project.department_name">{{ project.department_name }}</span>
-                                <span v-if="canViewEndDate && project.end_date" class="me-2" :title="'期限: ' + formatDate(project.end_date)">
+                                <span v-if="canViewEndDate && project.end_date" class="me-2" :title="translateLabel('期限') + ': ' + formatDate(project.end_date)">
                                     <i class="fa fa-calendar me-1"></i>{{ formatDate(project.end_date) }}
                                 </span>
                             </div>
                         </div>
                         <div class="d-flex flex-column align-items-end">
                                                                     <div class="btn-group btn-group-sm mb-2">
-                                            <a :href="`detail.php?id=${project.id}`" class="btn btn-outline-primary btn-sm" title="詳細">
+                                            <a :href="`detail.php?id=${project.id}`" class="btn btn-outline-primary btn-sm" :title="translateLabel('詳細')">
                                                 <i class="fa fa-eye"></i>
                                             </a>
-                                            <button class="btn btn-outline-info btn-sm" @click="confirmProject(project)" title="プロジェクトを承認">
+                                            <button class="btn btn-outline-info btn-sm" @click="confirmProject(project)" :title="translateLabel('プロジェクトを承認')">
                                                 <i class="fa fa-check"></i>
                                             </button>
                                         </div>

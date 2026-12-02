@@ -16,10 +16,10 @@
                     <div class="bd-modal-heading">
                         <h5 class="modal-title mb-0 d-flex align-items-center gap-2" id="businessDocumentModalLabel">
                             <span data-i18n="決済情報">決済情報</span>
-                            <span v-if="businessDocumentSaveStatus === 'loading'" class="text-muted fs-6" title="保存中">
+                            <span v-if="businessDocumentSaveStatus === 'loading'" class="text-muted fs-6" :title="translateLabel('保存中')">
                                 <i class="fa fa-spinner fa-spin"></i>
                             </span>
-                            <span v-else-if="businessDocumentSaveStatus === 'saved'" class="text-success fs-6" title="保存済み">
+                            <span v-else-if="businessDocumentSaveStatus === 'saved'" class="text-success fs-6" :title="translateLabel('保存済み')">
                                 <i class="fa fa-check-circle"></i>
                             </span>
                         </h5>
@@ -55,12 +55,12 @@
 
                     <div class="mb-0 bd-note">
                         <label class="bd-label" data-i18n="決済備考">決済備考</label>
-                        <textarea class="form-control form-control-sm" rows="3" placeholder="備考を入力" v-model="businessDocumentProject.payment_note" @change="scheduleBdUpdate"></textarea>
+                        <textarea class="form-control form-control-sm" rows="3" :placeholder="translateLabel('備考を入力')" v-model="businessDocumentProject.payment_note" @change="scheduleBdUpdate"></textarea>
                     </div>
                     <div v-if="businessDocumentError" class="alert alert-danger mt-3 mb-0">{{ businessDocumentError }}</div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" @click="closeBusinessDocumentModal">閉じる</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" @click="closeBusinessDocumentModal">{{ translateLabel('閉じる') }}</button>
                 </div>
             </div>
         </div>

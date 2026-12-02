@@ -2747,7 +2747,7 @@ var projectTable;
             try { return decodeURIComponent(val.substring(3)); } catch (e) { return val.substring(3); }
         }
         if (isEnergyTaskDueDateFilterField(val)) {
-            return '「' + val.substring('task_due:'.length) + '」の期限';
+            return translateText('「' + val.substring('task_due:'.length) + '」の期限');
         }
         return val;
     }
@@ -3619,7 +3619,7 @@ var projectTable;
         if (!$sel.find('option[data-energy-only="1"]').length) {
             var $after = $sel.find('option[value="end_date"]');
             ENERGY_TASK_DUE_DATE_FILTER_FIELDS.slice().reverse().forEach(function(f) {
-                var $opt = $('<option>').attr('value', f.value).attr('data-energy-only', '1').text(f.label);
+                var $opt = $('<option>').attr('value', f.value).attr('data-energy-only', '1').text(translateText(f.label));
                 if ($after.length) $opt.insertAfter($after); else $sel.append($opt);
             });
         }
@@ -7384,7 +7384,7 @@ var projectTable;
                         var statusVal = row && (row.guis_nouki_status !== undefined && row.guis_nouki_status !== null ? row.guis_nouki_status : '');
                         if (statusVal !== '' && String(statusVal).trim() !== '') {
                             var statusEsc = String(statusVal).replace(/"/g, '&quot;').replace(/</g, '&lt;');
-                            statusBadge = '<span class="badge bg-label-success mt-1 ' + REMOVE_FOR_EXCEL_CLASS + '" style="font-size: 0.7rem; padding: 0.2rem 0.4rem;">' + statusEsc + '</span>';
+                            statusBadge = '<span class="badge bg-label-success mt-1 ' + REMOVE_FOR_EXCEL_CLASS + '" style="font-size: 0.7rem; padding: 0.2rem 0.4rem;">' + (typeof translateText === 'function' ? translateText(statusEsc) : statusEsc) + '</span>';
                             if (String(statusVal).indexOf('納品済み') !== -1) {
                                 isDelivered = true;
                             }

@@ -19,11 +19,11 @@ $nbStandalone = !empty($noteBoardStandalone);
                 <select class="form-select form-select-sm note-board-filter" v-model="noteFilterLabel" :title="translateLabel('ラベル')">
                     <option value="">{{ translateLabel('ラベル: すべて') }}</option>
                     <option value="__none__">{{ translateLabel('ラベルなし') }}</option>
-                    <option v-for="lbl in noteFilterLabelOptions" :key="lbl" :value="lbl">{{ lbl }}</option>
+                    <option v-for="lbl in noteFilterLabelOptions" :key="lbl" :value="lbl">{{ translateLabel(lbl) }}</option>
                 </select>
                 <select class="form-select form-select-sm note-board-filter" v-model="noteFilterType" :title="translateLabel('区分')">
                     <option value="">{{ translateLabel('区分: すべて') }}</option>
-                    <option value="1">{{ cailyNoteLabel }}</option>
+                    <option value="1">{{ translateLabel(cailyNoteLabel) }}</option>
                     <option value="2">{{ translateLabel('GUISメモ') }}</option>
                     <option value="0">{{ translateLabel('未分類') }}</option>
                 </select>
@@ -145,7 +145,7 @@ $nbStandalone = !empty($noteBoardStandalone);
                     <div class="note-main" @click="openNoteModal(note)">
                         <div v-if="note.label || note.needs_confirmation == 1 || note.needs_confirmation == 2 || note.display_column"
                              class="note-card-tags">
-                            <span v-if="note.label" class="note-label-chip" :style="getNoteLabelStyle(note.label)"><i class="fa fa-tag note-label-chip-icon" aria-hidden="true"></i><span class="note-label-chip-text">{{ note.label }}</span></span>
+                            <span v-if="note.label" class="note-label-chip" :style="getNoteLabelStyle(note.label)"><i class="fa fa-tag note-label-chip-icon" aria-hidden="true"></i><span class="note-label-chip-text">{{ translateLabel(note.label) }}</span></span>
                             <span v-if="note.needs_confirmation == 1" class="badge bg-primary">{{ translateLabel(cailyNoteLabel) }}</span>
                             <span v-else-if="note.needs_confirmation == 2" class="badge bg-dark">{{ translateLabel('GUISメモ') }}</span>
                             <span v-if="note.display_column" class="badge bg-secondary">{{ translateLabel('関連項目') }}: {{ translateLabel(getNoteDisplayColumnLabel(note.display_column)) }}</span>
