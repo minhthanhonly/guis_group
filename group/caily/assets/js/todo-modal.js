@@ -118,9 +118,9 @@ function mountTodoApp() {
                     quillTaskNoteInitTimer: null,
                     todoSortableInstance: null,
                     savingTodoOrder: false,
-                    // マイタスク sort switches (saved in localStorage)
-                    myTaskSortByPriority: false,
-                    myTaskSortByDueDate: false
+                    // マイタスク sort switches: on by default, the user's choice is saved in localStorage
+                    myTaskSortByPriority: true,
+                    myTaskSortByDueDate: true
                 };
             },
             computed: {
@@ -284,11 +284,17 @@ function mountTodoApp() {
                     try {
                         const raw = localStorage.getItem('caily_my_task_sort');
                         const parsed = raw ? JSON.parse(raw) : null;
-                        this.myTaskSortByPriority = !!(parsed && parsed.priority);
-                        this.myTaskSortByDueDate = !!(parsed && parsed.dueDate);
+                        if (!parsed || typeof parsed !== 'object') {
+                            // Nothing saved yet: both switches on
+                            this.myTaskSortByPriority = true;
+                            this.myTaskSortByDueDate = true;
+                            return;
+                        }
+                        this.myTaskSortByPriority = !!parsed.priority;
+                        this.myTaskSortByDueDate = !!parsed.dueDate;
                     } catch (e) {
-                        this.myTaskSortByPriority = false;
-                        this.myTaskSortByDueDate = false;
+                        this.myTaskSortByPriority = true;
+                        this.myTaskSortByDueDate = true;
                     }
                 },
                 saveMyTaskSortToStorage() {

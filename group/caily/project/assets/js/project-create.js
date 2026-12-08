@@ -106,11 +106,22 @@ createApp({
                 company_name: '',
                 customer_id: '',
                 name: '',
-                project_number: ''
+                project_number: '',
+                end_date: ''
             },
         }
     },
     computed: {
+        /** 省エネ departments: 期限日 becomes mandatory once 開始日 is entered. */
+        isEnergyDepartmentRequiresEndDate() {
+            if (!this.project || !String(this.project.start_date || '').trim()) return false;
+            const dept = (this.departments || []).find(d => String(d.id) === String(this.project.department_id));
+            const name = dept ? String(dept.name || '') : '';
+            if (window.EnergyDrawingShare && typeof window.EnergyDrawingShare.isEnergyDepartmentName === 'function') {
+                return window.EnergyDrawingShare.isEnergyDepartmentName(name);
+            }
+            return name.indexOf('省エネ') !== -1;
+        },
         isManager() {
             if(USER_ROLE == `administrator`) return true;
             return true; // Allow creation for all users
@@ -1158,9 +1169,14 @@ createApp({
                 company_name: '',
                 customer_id: '',
                 name: '',
-                project_number: ''
+                project_number: '',
+                end_date: ''
             };
             let valid = true;
+            if (this.isEnergyDepartmentRequiresEndDate && !String(this.project.end_date || '').trim()) {
+                this.validationErrors.end_date = '開始日を入力した場合、期限日は必須です';
+                valid = false;
+            }
             if (!this.newProject.category_id) {
                 this.validationErrors.category_id = '顧客カテゴリーは必須です';
                 valid = false;

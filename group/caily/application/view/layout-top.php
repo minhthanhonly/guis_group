@@ -942,7 +942,7 @@
                                         <td>
                                             <div class="d-flex align-items-center gap-1">
                                                 <template v-for="assignee in getTaskAssignees(task)" :key="'assignee-' + task.id + '-' + assignee.id">
-                                                    <span class="avatar avatar-xs" :title="assignee.realname">
+                                                    <span class="avatar avatar-sm" :title="assignee.realname">
                                                         <span v-if="showUserAvatarInitials(assignee)" class="avatar-initial rounded-circle bg-label-primary">{{ getUserInitials(assignee) }}</span>
                                                         <img v-if="!assignee.avatarError && getUserAvatarSrc(assignee)"
                                                             class="rounded-circle"
@@ -964,7 +964,7 @@
                                         </td>
                                         <td>
                                             <div class="d-flex align-items-center gap-1" v-if="getTaskCreator(task)">
-                                                <span class="avatar avatar-xs" :title="getTaskCreator(task).realname">
+                                                <span class="avatar avatar-sm" :title="getTaskCreator(task).realname">
                                                     <span v-if="showUserAvatarInitials(getTaskCreator(task))" class="avatar-initial rounded-circle bg-label-primary">{{ getUserInitials(getTaskCreator(task)) }}</span>
                                                     <img v-if="!getTaskCreator(task).avatarError && getUserAvatarSrc(getTaskCreator(task))"
                                                         class="rounded-circle"
@@ -1308,14 +1308,22 @@
             .my-task-col-construction { min-width: 7rem; }
             .my-task-col-title { min-width: 10rem; }
             .my-task-col-kind { min-width: 5.5rem; }
-            .my-task-col-drawing { min-width: 8rem; }
+            .my-task-col-drawing { min-width: 5.5rem; }
             .my-task-project-company { font-size: 0.75rem; line-height: 1.2; max-width: 16rem; }
             .my-task-drawing-count-input {
-              width: 4rem;
-              min-width: 4rem;
-              padding: 0.4rem 0.5rem;
-              font-size: 0.95rem;
-              line-height: 1.35;
+              width: 2.5rem;
+              min-width: 2.5rem;
+              padding: 0.25rem 0.3rem;
+              font-size: 0.85rem;
+              line-height: 1.3;
+              text-align: center;
+              -moz-appearance: textfield;
+              appearance: textfield;
+            }
+            .my-task-drawing-count-input::-webkit-outer-spin-button,
+            .my-task-drawing-count-input::-webkit-inner-spin-button {
+              -webkit-appearance: none;
+              margin: 0;
             }
             .my-task-drawing-count-input--loading {
               animation: my-task-drawing-count-border-pulse 0.9s ease-in-out infinite;
@@ -1334,7 +1342,7 @@
             .my-task-col-priority { min-width: 4rem; }
             .my-task-col-period { min-width: 7rem; }
             .my-task-col-assignee,
-            .my-task-col-creator { min-width: 3.5rem; }
+            .my-task-col-creator { min-width: 4rem; }
             .my-task-col-ack { min-width: 5rem; }
             .my-task-col-status { min-width: 6.5rem; }
             .my-task-status-dropdown .btn {

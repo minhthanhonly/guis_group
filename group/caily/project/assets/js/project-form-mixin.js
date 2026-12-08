@@ -704,6 +704,7 @@
                     customer_id: '',
                     project_number: '',
                     name: '',
+                    start_date: '',
                     end_date: '',
                     caily_nouki: '',
                     guis_nouki: '',
@@ -872,6 +873,11 @@
             /** 担当 / GUIS納期 / its 納品済み: CAILY branch users only with 期限日閲覧 (same as canViewEndDate). */
             canEditGuisFields() {
                 return this.canViewEndDate;
+            },
+            /** 省エネ departments: 期限日 becomes mandatory once 開始日 is entered (where 期限日 is shown). */
+            isEnergyDepartmentRequiresEndDate() {
+                return !!(this.isEnergyDepartmentProject && this.canViewEndDate
+                    && this.project && String(this.project.start_date || '').trim() !== '');
             },
         },
         watch: {
@@ -3538,6 +3544,7 @@
                     customer_id: '',
                     project_number: '',
                     name: '',
+                    start_date: '',
                     end_date: '',
                     caily_nouki: '',
                     guis_nouki: '',
@@ -3591,6 +3598,14 @@
                 if (!this.project.name) {
                     this.validationErrors.name = 'プロジェクト名は必須です';
                     valid = false;
+                }
+                // 省エネ departments: once 開始日 is entered, 期限日 is mandatory
+                // (only where 期限日 is shown, i.e. canViewEndDate)
+                if (this.isEnergyDepartmentRequiresEndDate) {
+                    if (!this.hasProjectDateValue(String(this.project.end_date || '').trim())) {
+                        this.validationErrors.end_date = '開始日を入力した場合、期限日は必須です';
+                        valid = false;
+                    }
                 }
                 if (this.project.start_date && this.project.end_date) {
                     const startDate = this.parseProjectDateTime(this.project.start_date);

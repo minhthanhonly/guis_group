@@ -80,7 +80,7 @@
                                 </template>
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label"><span data-i18n="ステータス">ステータス</span></label>
+                                <label class="form-label"><span data-i18n="ステータス">ステータス</span> <span v-if="isEditMode" class="text-danger">*</span></label>
                                 <div>
                                     <!-- For Kadai projects, show waiting status -->
                                     <div v-if="project.is_kadai == 1 && project.status !== 'cancelled'">
@@ -231,15 +231,21 @@
                             </div>
                             <div class="col-md-4 pf-full-only" v-show="showField('start')">
                                 <label class="form-label"><span data-i18n="開始日">開始日</span></label>
-                                <div v-if="isEditMode" class="input-group">
-                                    <input type="text" class="form-control" v-model="project.start_date" id="start_date_picker" :placeholder="getProjectDateTimePlaceholder()" autocomplete="off">
-                                    <span class="input-group-text"><i class="fa fa-calendar"></i></span>
-                                </div>
+                                <template v-if="isEditMode">
+                                    <div class="input-group">
+                                        <input type="text" class="form-control" v-model="project.start_date" id="start_date_picker" :placeholder="getProjectDateTimePlaceholder()" autocomplete="off"
+                                            :class="{ 'is-invalid': validationErrors.start_date }">
+                                        <span class="input-group-text"><i class="fa fa-calendar"></i></span>
+                                    </div>
+                                    <div v-if="validationErrors.start_date" class="invalid-feedback d-block">
+                                        {{ validationErrors.start_date }}
+                                    </div>
+                                </template>
                                 <input v-else type="text" class="form-control" :value="formatDateTime(project.start_date)" :data-time="project.start_date || ''" :data-todo-title="(project ? ('#' + project.id + ' ' + (project.name || '')) : '') + ''" :data-todo-link="project ? ('/project/detail.php?id=' + project.id) : ''" data-bs-toggle="tooltip" :data-bs-title="getVietnamTimeTooltip(project.start_date)" readonly>
                             </div>
                             <div class="col-md-4" v-if="canViewEndDate" v-show="showField('end')">
                                 <label class="form-label">
-                                    <span data-i18n="期限日(実納期)">期限日(実納期)</span>
+                                    <span data-i18n="期限日(実納期)">期限日(実納期)</span> <span v-if="isEditMode && isEnergyDepartmentRequiresEndDate" class="text-danger">*</span>
                                 </label>
                                 <div class="pd-deadline-badges">
                                     <span v-if="getTimeRemaining()" :class="'badge ' + getTimeRemaining().class"  :title="getTimeRemaining().isOverdue ? translateLabel('期限を超過しています') : translateLabel('残り時間')"> {{ getTimeRemaining().text }} </span>
