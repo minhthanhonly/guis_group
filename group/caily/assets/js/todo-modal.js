@@ -3,7 +3,6 @@
  * Handles "My Tasks" and "Custom Todos" tabs
  */
 
-const TODO_TASK_KINDS_WITHOUT_DRAWING_LINK = ['チェック', '検討', '相談・会議', '連絡'];
 
 const TODO_SERVER_TIMEZONE = 'Asia/Tokyo';
 const TODO_VIETNAM_TIMEZONE = 'Asia/Ho_Chi_Minh';
@@ -118,15 +117,50 @@ function mountTodoApp() {
                     quillTaskNoteContent: '',
                     quillTaskNoteInitTimer: null,
                     todoSortableInstance: null,
-                    savingTodoOrder: false
+                    savingTodoOrder: false,
+                    // マイタスク sort switches (saved in localStorage)
+                    myTaskSortByPriority: false,
+                    myTaskSortByDueDate: false
                 };
             },
             computed: {
                 incompleteTodoCount() {
                     return (this.todos || []).filter(t => t.todo_complete != 1).length;
+                },
+                /** マイタスク in display order: 優先度 (緊急→高→中→低) and/or 期限 (earliest first, none last). */
+                sortedMyTasks() {
+                    const list = this.tasks || [];
+                    const byPriority = this.myTaskSortByPriority;
+                    const byDueDate = this.myTaskSortByDueDate;
+                    if (!byPriority && !byDueDate) {
+                        return list;
+                    }
+                    const PRIORITY_RANK = { urgent: 0, high: 1, medium: 2, low: 3 };
+                    const rank = (task) => (PRIORITY_RANK[task.priority] !== undefined ? PRIORITY_RANK[task.priority] : 4);
+                    const dueKey = (task) => {
+                        const value = task && task.due_date ? String(task.due_date).trim() : '';
+                        return value && value.indexOf('0000-00-00') !== 0 ? value : null;
+                    };
+                    return list.slice().sort((a, b) => {
+                        if (byPriority) {
+                            const diff = rank(a) - rank(b);
+                            if (diff !== 0) return diff;
+                        }
+                        if (byDueDate) {
+                            const da = dueKey(a);
+                            const db = dueKey(b);
+                            if (da !== db) {
+                                if (da === null) return 1;
+                                if (db === null) return -1;
+                                return da < db ? -1 : 1;
+                            }
+                        }
+                        return 0;
+                    });
                 }
             },
             mounted() {
+                this.loadMyTaskSortFromStorage();
                 Promise.all([this.loadTasks(), this.loadTodos()]).then(() => this.applyDefaultTab());
                 
                 // Flatpickr: load on first Todo open / date focus (deferred on project list)
@@ -239,6 +273,34 @@ function mountTodoApp() {
                  * Load "My Tasks" (Assigned to current user)
                  * Uses existing Task model method via API
                  */
+                /** 案件 column sub-line: 会社名 / 支店 (either may be empty) */
+                getMyTaskCompanyBranch(task) {
+                    if (!task) return '';
+                    const company = String(task.project_company_name || '').trim();
+                    const branch = String(task.project_branch_name || '').trim();
+                    return [company, branch].filter(Boolean).join(' / ');
+                },
+                loadMyTaskSortFromStorage() {
+                    try {
+                        const raw = localStorage.getItem('caily_my_task_sort');
+                        const parsed = raw ? JSON.parse(raw) : null;
+                        this.myTaskSortByPriority = !!(parsed && parsed.priority);
+                        this.myTaskSortByDueDate = !!(parsed && parsed.dueDate);
+                    } catch (e) {
+                        this.myTaskSortByPriority = false;
+                        this.myTaskSortByDueDate = false;
+                    }
+                },
+                saveMyTaskSortToStorage() {
+                    try {
+                        localStorage.setItem('caily_my_task_sort', JSON.stringify({
+                            priority: !!this.myTaskSortByPriority,
+                            dueDate: !!this.myTaskSortByDueDate
+                        }));
+                    } catch (e) {
+                        console.warn('Failed to save my task sort to localStorage', e);
+                    }
+                },
                 async loadTasks() {
                     this.loadingTasks = true;
                     try {
@@ -742,10 +804,43 @@ function mountTodoApp() {
                     return this.normalizeTaskKind(task && task.task_kind);
                 },
 
+                /** Same as the project task page: default tasks have a fixed 比率(%) and no checkbox. */
                 isDrawingLinkVisibleForTask(task) {
                     if (!task) return false;
-                    const kind = this.getTaskKindDisplayValue(task);
-                    return TODO_TASK_KINDS_WITHOUT_DRAWING_LINK.indexOf(kind) === -1;
+                    return !task.drawing_weight_fixed;
+                },
+
+                /** 作業比重 (%) within the project, computed by the API over all tasks of the project */
+                formatDrawingWeight(task) {
+                    if (!task || task.drawing_weight_pct === null || task.drawing_weight_pct === undefined || task.drawing_weight_pct === '') {
+                        return '';
+                    }
+                    const n = Number(task.drawing_weight_pct);
+                    if (!Number.isFinite(n)) return '';
+                    const pct = Math.round(n * 10) / 10;
+                    return (Number.isInteger(pct) ? String(pct) : pct.toFixed(1)) + '%';
+                },
+
+                /**
+                 * A change of one task's weight changes the % of every task in its project:
+                 * reload the percents quietly (no spinner, rows stay in place).
+                 */
+                async refreshDrawingWeights() {
+                    const userId = window.currentUserId;
+                    if (!userId) return;
+                    try {
+                        const response = await axios.get('/api/index.php?model=task&method=listOverview&user_id=' + userId + '&exclude_completed=1');
+                        const fresh = response.data && Array.isArray(response.data.tasks) ? response.data.tasks : [];
+                        const byId = new Map(fresh.map((t) => [String(t.id), t]));
+                        (this.tasks || []).forEach((task) => {
+                            const row = byId.get(String(task.id));
+                            if (!row) return;
+                            task.drawing_weight_pct = row.drawing_weight_pct;
+                            task.drawing_weight_fixed = row.drawing_weight_fixed;
+                        });
+                    } catch (e) {
+                        console.warn('Failed to refresh 作業比重', e);
+                    }
                 },
 
                 canEditDrawingLink(task) {
@@ -803,6 +898,7 @@ function mountTodoApp() {
                         if (response.data && response.data.status === 'success') {
                             const savedCount = response.data.drawing_count != null ? response.data.drawing_count : drawingCount;
                             this.applyTaskDrawingCount(task.id, savedCount);
+                            this.refreshDrawingWeights();
                         } else if (typeof showMessage === 'function') {
                             showMessage(response.data?.message || this.t('図面の更新に失敗しました', '図面の更新に失敗しました'), true);
                         }
@@ -837,6 +933,7 @@ function mountTodoApp() {
                         if (response.data && response.data.status === 'success') {
                             const savedCount = response.data.drawing_count != null ? response.data.drawing_count : drawingCount;
                             this.applyTaskDrawingCount(task.id, savedCount);
+                            this.refreshDrawingWeights();
                         } else {
                             if (event && event.target) {
                                 event.target.checked = this.isTaskLinkedToDrawings(task);

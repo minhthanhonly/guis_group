@@ -206,6 +206,14 @@ if($_SESSION['show_project'] == 0){
                 <input class="form-check-input" type="checkbox" id="filterMyTasksOnly" v-model="filterMyTasksOnly">
                 <label class="form-check-label text-nowrap" for="filterMyTasksOnly" data-i18n="自分のタスクのみ">自分のタスクのみ</label>
             </div>
+            <div class="form-check mb-0 form-switch" :title="$t('緊急→高→中→低の順に並べ替え')">
+                <input class="form-check-input" type="checkbox" id="sortByPriority" v-model="sortByPriority" @change="onTaskSortChange">
+                <label class="form-check-label text-nowrap" for="sortByPriority" data-i18n="優先度順">優先度順</label>
+            </div>
+            <div class="form-check mb-0 form-switch" :title="$t('期限日が近い順に並べ替え')">
+                <input class="form-check-input" type="checkbox" id="sortByDueDate" v-model="sortByDueDate" @change="onTaskSortChange">
+                <label class="form-check-label text-nowrap" for="sortByDueDate" data-i18n="期限日順">期限日順</label>
+            </div>
             <div class="d-flex justify-content-end gap-2 ms-auto">
                 <button v-if="canCreateMissingDefaultTasks" class="btn btn-outline-primary" @click="createMissingDefaultTasks" :disabled="creatingDefaultTasks">
                     <i class="fa fa-list-check me-1"></i>
@@ -373,7 +381,7 @@ if($_SESSION['show_project'] == 0){
                     </div>
                     <div class="task-col-note">
                         <div v-if="task.id" class="py-2 pe-2 task-note-cell" @click="openTaskNoteModal(task)" :title="getTaskNoteSnippet(task.note) || $t('メモ')">
-                            <span v-if="getTaskNoteSnippet(task.note)" class="small text-truncate d-block">{{ getTaskNoteSnippet(task.note) }}</span>
+                            <div v-if="getTaskNoteSnippet(task.note)" class="small task-note-preview ql-editor" v-html="getTaskNoteHtml(task.note)"></div>
                             <i v-else class="fa fa-sticky-note text-muted"></i>
                         </div>
                         <div v-else class="py-2 pe-2"></div>
@@ -389,7 +397,7 @@ if($_SESSION['show_project'] == 0){
                 <!-- Normal Display Mode -->
                 <div v-else class="row g-0 align-items-center task-row position-relative">
                     <div class="task-col-title d-flex align-items-center">
-                        <span class="drag-handle ps-2 pe-2 fs-16" style="cursor: move;" :class="{'prevent-click': !(permission.can_manage_project || (permission.rule && permission.rule.task_edit == 1 && checkAssignee(task)))}">≡</span>
+                        <span class="drag-handle ps-2 pe-2 fs-16" style="cursor: move;" :class="{'prevent-click': isTaskSortActive || !(permission.can_manage_project || (permission.rule && permission.rule.task_edit == 1 && checkAssignee(task)))}" :title="isTaskSortActive ? $t('並べ替え中はドラッグできません') : ''">≡</span>
                         <span class="badge badge-sm bg-label-primary me-2">#{{ task.id }}</span>
                         <div class="d-flex align-items-center justify-content-between gap-2 flex-grow-1 task-title">
                             <span class="fw-bold" @click="openTaskDetails(task)" style="cursor: pointer; max-width: 100%;overflow: hidden;text-overflow: ellipsis; white-space: nowrap;">{{ task.title }}</span>
@@ -569,7 +577,7 @@ if($_SESSION['show_project'] == 0){
                     </div>
                     <div class="task-col-note">
                         <div class="py-2 pe-2 task-note-cell" @click="openTaskNoteModal(task)" :title="getTaskNoteSnippet(task.note) || $t('メモ')">
-                            <span v-if="getTaskNoteSnippet(task.note)" class="small text-truncate d-block">{{ getTaskNoteSnippet(task.note) }}</span>
+                            <div v-if="getTaskNoteSnippet(task.note)" class="small task-note-preview ql-editor" v-html="getTaskNoteHtml(task.note)"></div>
                             <i v-else class="fa fa-sticky-note text-muted"></i>
                         </div>
                     </div>
@@ -607,10 +615,10 @@ if($_SESSION['show_project'] == 0){
                             <!-- Sửa / indent / xóa -->
                             <button v-if="permission.can_manage_project || (permission.rule && permission.rule.task_edit == 1 && checkAssignee(task))" class="btn btn-sm btn-outline-primary" @click="editTaskInline(task)"><i class="fas fa-edit"></i></button>
                             
-                            <button v-if="task.indent_level > 0 && (permission.can_manage_project || (permission.rule && permission.rule.task_edit == 1 && checkAssignee(task)))" class="btn btn-sm btn-outline-secondary" @click="decreaseIndent(task)" title="サブタスクを解除">
+                            <button v-if="!isTaskSortActive && task.indent_level > 0 && (permission.can_manage_project || (permission.rule && permission.rule.task_edit == 1 && checkAssignee(task)))" class="btn btn-sm btn-outline-secondary" @click="decreaseIndent(task)" title="サブタスクを解除">
                                 <i class="fas fa-arrow-left"></i>
                             </button>
-                            <button v-if="canIncreaseIndent(task) && (permission.can_manage_project || (permission.rule && permission.rule.task_edit == 1 && checkAssignee(task)))" class="btn btn-sm btn-outline-secondary" @click="increaseIndent(task)" title="サブタスクにする">
+                            <button v-if="!isTaskSortActive && canIncreaseIndent(task) && (permission.can_manage_project || (permission.rule && permission.rule.task_edit == 1 && checkAssignee(task)))" class="btn btn-sm btn-outline-secondary" @click="increaseIndent(task)" title="サブタスクにする">
                                 <i class="fas fa-arrow-right"></i>
                             </button>
                             
@@ -913,7 +921,7 @@ if($_SESSION['show_project'] == 0){
                 <div class="modal-body">
                     <div v-if="!taskNoteModal.canEdit">
                         <label class="form-label"><span data-i18n="内容">内容</span></label>
-                        <div class="form-control ql-editor" style="min-height:120px;max-height:480px;overflow-y:auto;" v-html="taskNoteModal.content || '-'"></div>
+                        <div class="form-control ql-editor" style="min-height:120px;max-height:480px;overflow-y:auto;" v-html="getTaskNoteHtml(taskNoteModal.content) || '-'"></div>
                     </div>
                     <form v-else @submit.prevent="saveTaskNote">
                         <div class="mb-0">
@@ -1065,6 +1073,26 @@ if($_SESSION['show_project'] == 0){
     cursor: pointer;
     max-width: 100%;
     line-height: 1.3;
+}
+.task-note-preview.ql-editor {
+    padding: 0;
+    height: auto;
+    max-height: 2.6em;
+    overflow: hidden;
+    line-height: 1.3;
+    white-space: normal;
+    word-break: break-word;
+    cursor: pointer;
+}
+.task-note-preview.ql-editor > * {
+    margin: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+.task-note-preview.ql-editor h1,
+.task-note-preview.ql-editor h2,
+.task-note-preview.ql-editor h3 {
+    font-size: inherit;
 }
 .task-note-cell:hover .fa-sticky-note {
     color: var(--bs-primary) !important;

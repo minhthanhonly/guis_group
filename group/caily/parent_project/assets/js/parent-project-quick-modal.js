@@ -638,7 +638,7 @@
                         if (type1Input.tagify) { try { type1Input.tagify.destroy(); } catch (e) { /* ignore */ } }
                         type1Input.value = '';
                         this.editParentType1Tagify = new Tagify(type1Input, {
-                            whitelist: ['TAC', '特注'],
+                            whitelist: ['TAC', '特注', '基幹変更'],
                             maxTags: 5,
                             dropdown: { maxItems: 20, classname: 'tags-look-type1', enabled: 0, closeOnSelect: true }
                         });

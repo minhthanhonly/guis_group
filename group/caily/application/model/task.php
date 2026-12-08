@@ -576,7 +576,8 @@ class Task extends ApplicationModel {
      * so filtered lists still show the real share:
      * default tasks keep the 比率(%) set in 既定タスク (customer rule applied),
      * the other drawing-linked tasks share the rest by their weight (drawing_count).
-     * Sets 'drawing_weight_pct' (float, 1 decimal) or null when the task has no share.
+     * Sets 'drawing_weight_pct' (float, 1 decimal) or null when the task has no share,
+     * and 'drawing_weight_fixed' (bool): a default task whose share is the fixed 比率(%).
      */
     private function attachDrawingWeightPercents(array &$tasks) {
         if (empty($tasks)) {
@@ -657,6 +658,7 @@ class Task extends ApplicationModel {
 
         foreach ($tasks as &$task) {
             $task['drawing_weight_pct'] = null;
+            $task['drawing_weight_fixed'] = false;
             $pid = isset($task['project_id']) ? intval($task['project_id']) : 0;
             if (!isset($projectShare[$pid])) {
                 continue;
@@ -665,6 +667,7 @@ class Task extends ApplicationModel {
             $title = trim((string) $task['title']);
             $pct = null;
             if (isset($share['config']['titles'][$title])) {
+                $task['drawing_weight_fixed'] = true;
                 $pct = isset($share['config']['percents'][$title]) ? $share['config']['percents'][$title] : null;
             } elseif ($isLinked($task) && $share['total_slots'] > 0) {
                 $pct = ($share['pool'] * $slots($task)) / $share['total_slots'];

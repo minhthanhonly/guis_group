@@ -39,6 +39,8 @@ let DEFAULT_TASK_KIND_BY_TITLE = Object.assign({}, FALLBACK_DEFAULT_TASK_KIND_BY
 let DEFAULT_TASK_DRAWING_PRICE_PERCENTS = Object.assign({}, FALLBACK_DEFAULT_TASK_DRAWING_PRICE_PERCENTS);
 // 省エネ: 計算確認 20% with 申請代行, 40% without (null for other departments)
 let ENERGY_APPLICATION_TASK_RULE = null;
+// Sanitized メモ HTML by raw note (getTaskNoteHtml runs on every render of every row)
+const TASK_NOTE_HTML_CACHE = new Map();
 
 function applyDepartmentDefaultTaskConfig(tasks, energyRule) {
     const list = Array.isArray(tasks) ? tasks : [];
@@ -155,6 +157,9 @@ const TaskApp = createApp({
             filterPriority: '',
             filterDueDate: '',
             filterMyTasksOnly: false,
+            // Display-only sort switches (saved in localStorage); manual drag order is kept in the DB
+            sortByPriority: false,
+            sortByDueDate: false,
             highlightTaskId: null,
             addingTaskInline: false,
             inlineTasks: [],
@@ -319,8 +324,75 @@ const TaskApp = createApp({
                 return match;
             });
         },
-        displayTasks() {
+        isTaskSortActive() {
+            return this.sortByPriority || this.sortByDueDate;
+        },
+        /**
+         * filteredTasks in display order. With a sort switch on: 優先度 (緊急→高→中→低) and/or
+         * 期限 (earliest first, none last); subtasks stay right under their parent.
+         */
+        sortedFilteredTasks() {
             const filtered = this.filteredTasks;
+            if (!this.isTaskSortActive) {
+                return filtered;
+            }
+            const PRIORITY_RANK = { urgent: 0, high: 1, medium: 2, low: 3 };
+            const byPriority = this.sortByPriority;
+            const byDueDate = this.sortByDueDate;
+            const dueKey = (task) => {
+                const value = task && task.due_date ? String(task.due_date).trim() : '';
+                return value && value.indexOf('0000-00-00') !== 0 ? value : null;
+            };
+            const compare = (a, b) => {
+                if (byPriority) {
+                    const ra = PRIORITY_RANK[a.priority] !== undefined ? PRIORITY_RANK[a.priority] : 4;
+                    const rb = PRIORITY_RANK[b.priority] !== undefined ? PRIORITY_RANK[b.priority] : 4;
+                    if (ra !== rb) return ra - rb;
+                }
+                if (byDueDate) {
+                    const da = dueKey(a);
+                    const db = dueKey(b);
+                    if (da !== db) {
+                        if (da === null) return 1;
+                        if (db === null) return -1;
+                        return da < db ? -1 : 1;
+                    }
+                }
+                return 0;
+            };
+            const ids = new Set(filtered.map((t) => String(t.id)));
+            const childrenByParent = new Map();
+            const roots = [];
+            filtered.forEach((task) => {
+                const parentKey = task.parent_id ? String(task.parent_id) : '';
+                if (parentKey && parentKey !== String(task.id) && ids.has(parentKey)) {
+                    if (!childrenByParent.has(parentKey)) childrenByParent.set(parentKey, []);
+                    childrenByParent.get(parentKey).push(task);
+                } else {
+                    roots.push(task);
+                }
+            });
+            const result = [];
+            const visited = new Set();
+            const walk = (list) => {
+                list.slice().sort(compare).forEach((task) => {
+                    const key = String(task.id);
+                    if (visited.has(key)) return;
+                    visited.add(key);
+                    result.push(task);
+                    const children = childrenByParent.get(key);
+                    if (children) walk(children);
+                });
+            };
+            walk(roots);
+            // Tasks caught in a parent loop are not reachable from a root: keep them at the end
+            filtered.forEach((task) => {
+                if (!visited.has(String(task.id))) result.push(task);
+            });
+            return result;
+        },
+        displayTasks() {
+            const filtered = this.sortedFilteredTasks;
             const result = [];
             
             for (let i = 0; i < filtered.length; i++) {
@@ -414,6 +486,7 @@ const TaskApp = createApp({
             return;
         }
         this.loadStatusFilterFromStorage();
+        this.loadTaskSortFromStorage();
         (async()=>{
             await this.loadPermission();
             await this.loadProjectInfo();
@@ -1275,6 +1348,71 @@ const TaskApp = createApp({
                 .replace(/\u00A0/g, ' ')
                 .replace(/\s+/g, ' ')
                 .trim();
+        },
+        /**
+         * メモ as safe HTML for v-html: keeps the Quill formatting (bold, colours, lists, links)
+         * and drops everything else. Notes saved escaped (&lt;p&gt;…) are unescaped first.
+         */
+        getTaskNoteHtml(note) {
+            if (!note) return '';
+            let html = String(note);
+            const cached = TASK_NOTE_HTML_CACHE.get(html);
+            if (cached !== undefined) return cached;
+
+            const key = html;
+            for (let i = 0; i < 3 && html.indexOf('<') === -1 && /&lt;\/?[a-z]/i.test(html); i++) {
+                html = this.decodeHtmlEntities(html);
+            }
+
+            const ALLOWED_TAGS = new Set(['P', 'BR', 'DIV', 'SPAN', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'STRIKE',
+                'OL', 'UL', 'LI', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'A']);
+            const DROP_TAGS = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'TEMPLATE', 'SVG', 'MATH',
+                'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'LINK', 'META', 'IMG', 'VIDEO', 'AUDIO']);
+            const SAFE_CSS_VALUE = /^(#[0-9a-f]{3,8}|rgba?\(\s*[\d.\s,%]+\)|[a-z]+)$/i;
+
+            const doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
+            const clean = (parent) => {
+                Array.from(parent.childNodes).forEach((node) => {
+                    if (node.nodeType === Node.TEXT_NODE) return;
+                    if (node.nodeType !== Node.ELEMENT_NODE) {
+                        node.remove();
+                        return;
+                    }
+                    const tag = node.tagName.toUpperCase();
+                    if (DROP_TAGS.has(tag)) {
+                        node.remove();
+                        return;
+                    }
+                    clean(node);
+                    if (!ALLOWED_TAGS.has(tag)) {
+                        node.replaceWith(...Array.from(node.childNodes));
+                        return;
+                    }
+                    const style = node.style;
+                    const keptStyles = [];
+                    ['color', 'background-color'].forEach((prop) => {
+                        const value = style ? style.getPropertyValue(prop).trim() : '';
+                        if (value && SAFE_CSS_VALUE.test(value)) keptStyles.push(prop + ': ' + value);
+                    });
+                    const keptClasses = Array.from(node.classList || []).filter((c) => /^ql-[\w-]+$/.test(c));
+                    const href = tag === 'A' ? (node.getAttribute('href') || '').trim() : '';
+                    Array.from(node.attributes).forEach((attr) => node.removeAttribute(attr.name));
+                    if (keptStyles.length) node.setAttribute('style', keptStyles.join('; '));
+                    if (keptClasses.length) node.setAttribute('class', keptClasses.join(' '));
+                    if (tag === 'A') {
+                        if (/^(https?:|mailto:)/i.test(href)) {
+                            node.setAttribute('href', href);
+                            node.setAttribute('target', '_blank');
+                            node.setAttribute('rel', 'noopener noreferrer');
+                        }
+                    }
+                });
+            };
+            clean(doc.body);
+            const result = doc.body.innerHTML.trim();
+            if (TASK_NOTE_HTML_CACHE.size > 500) TASK_NOTE_HTML_CACHE.clear();
+            TASK_NOTE_HTML_CACHE.set(key, result);
+            return result;
         },
         getTaskNoteSnippet(note, maxLen) {
             if (!note) return '';
@@ -2301,7 +2439,12 @@ const TaskApp = createApp({
                 formData.append('task_kind', this.getDefaultTaskKindForTitle(inlineTask.title) || inlineTask.task_kind || this.getDefaultTaskKind());
                 formData.append('drawing_count', this.getDrawingCountForSave(inlineTask));
                 formData.append('estimated_hours', inlineTask.estimated_hours != null ? inlineTask.estimated_hours : 0);
-                formData.append('note', inlineTask.note || '');
+                // メモ of an existing task is saved by its own modal (updateNote), and edit keeps the
+                // stored note when none is sent. Sending it back here gets the request blocked by the
+                // server's WAF (403) whenever the note holds formatted HTML.
+                if (!inlineTask.id) {
+                    formData.append('note', inlineTask.note || '');
+                }
 
                 // Calculate position for new task
                 if (!inlineTask.id) {
@@ -2443,6 +2586,38 @@ const TaskApp = createApp({
                 );
             } catch (e) {
                 console.warn('Failed to save task status filter to localStorage', e);
+            }
+        },
+
+        getTaskSortStorageKey() {
+            return 'caily_task_sort';
+        },
+
+        loadTaskSortFromStorage() {
+            try {
+                const raw = localStorage.getItem(this.getTaskSortStorageKey());
+                const parsed = raw ? JSON.parse(raw) : null;
+                this.sortByPriority = !!(parsed && parsed.priority);
+                this.sortByDueDate = !!(parsed && parsed.dueDate);
+            } catch (e) {
+                console.warn('Failed to load task sort from localStorage', e);
+                this.sortByPriority = false;
+                this.sortByDueDate = false;
+            }
+        },
+
+        onTaskSortChange() {
+            try {
+                localStorage.setItem(this.getTaskSortStorageKey(), JSON.stringify({
+                    priority: !!this.sortByPriority,
+                    dueDate: !!this.sortByDueDate
+                }));
+            } catch (e) {
+                console.warn('Failed to save task sort to localStorage', e);
+            }
+            // Dragging would save the sorted order as the manual order, so it is off while sorting
+            if (this.sortableInstance) {
+                this.sortableInstance.option('disabled', this.isTaskSortActive);
             }
         },
         
@@ -2854,6 +3029,7 @@ const TaskApp = createApp({
             // Create new Sortable instance
             this.sortableInstance = Sortable.create(taskList, {
                 animation: 150,
+                disabled: this.isTaskSortActive,
                 handle: '.drag-handle',
                 filter: function(evt) {
                     // Prevent dragging if the drag handle has prevent-click class

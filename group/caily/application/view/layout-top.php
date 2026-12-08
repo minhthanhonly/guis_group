@@ -850,7 +850,17 @@
                             <i class="fas fa-inbox fa-3x mb-3"></i>
                             <p data-i18n="割り当てられたタスクはありません">割り当てられたタスクはありません</p>
                          </div>
-                         <div v-else class="my-task-table-wrap">
+                         <div v-if="!loadingTasks && tasks.length > 0" class="d-flex align-items-center gap-3 flex-wrap mb-2 px-1">
+                            <div class="form-check mb-0 form-switch" :title="t('緊急→高→中→低の順に並べ替え', '緊急→高→中→低の順に並べ替え')">
+                              <input class="form-check-input" type="checkbox" id="myTaskSortByPriority" v-model="myTaskSortByPriority" @change="saveMyTaskSortToStorage">
+                              <label class="form-check-label text-nowrap small" for="myTaskSortByPriority" data-i18n="優先度順">優先度順</label>
+                            </div>
+                            <div class="form-check mb-0 form-switch" :title="t('期限日が近い順に並べ替え', '期限日が近い順に並べ替え')">
+                              <input class="form-check-input" type="checkbox" id="myTaskSortByDueDate" v-model="myTaskSortByDueDate" @change="saveMyTaskSortToStorage">
+                              <label class="form-check-label text-nowrap small" for="myTaskSortByDueDate" data-i18n="期限日順">期限日順</label>
+                            </div>
+                         </div>
+                         <div v-if="!loadingTasks && tasks.length > 0" class="my-task-table-wrap">
                             <table class="table table-sm table-hover align-middle mb-0 my-task-table">
                                 <thead class="table-light">
                                     <tr>
@@ -858,7 +868,7 @@
                                         <th class="my-task-col-construction"><span data-i18n="工事番号">工事番号</span></th>
                                         <th class="my-task-col-title"><span data-i18n="タスク">タスク</span></th>
                                         <th class="my-task-col-kind"><span data-i18n="種別">種別</span></th>
-                                        <th class="my-task-col-drawing"><span data-i18n="図面">図面</span></th>
+                                        <th class="my-task-col-drawing"><span data-i18n="作業比重">作業比重</span></th>
                                         <th class="my-task-col-priority"><span data-i18n="優先度">優先度</span></th>
                                         <th class="my-task-col-period"><span data-i18n="期限">期限</span></th>
                                         <th class="my-task-col-assignee"><span data-i18n="担当者">担当者</span></th>
@@ -871,12 +881,13 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <tr v-for="task in tasks" :key="task.id">
+                                    <tr v-for="task in sortedMyTasks" :key="task.id">
                                         <td>
                                             <a :href="'/project/detail.php?id=' + task.project_id" class="text-decoration-none small">
                                                 <span class="badge bg-label-primary me-1">#{{ task.project_id }}</span>
                                                 <span class="text-truncate d-inline-block my-task-project-name">{{ task.project_name }}</span>
                                             </a>
+                                            <div v-if="getMyTaskCompanyBranch(task)" class="text-muted text-truncate my-task-project-company" :title="getMyTaskCompanyBranch(task)">{{ getMyTaskCompanyBranch(task) }}</div>
                                         </td>
                                         <td>
                                             <a :href="'/project/detail.php?id=' + task.project_id" class="text-decoration-none small">
@@ -911,7 +922,9 @@
                                                         :disabled="isDrawingCountSaving(task.id)"
                                                         @change="saveTaskDrawingCount(task, $event.target.value)">
                                                     <span v-else-if="isTaskLinkedToDrawings(task)" class="text-nowrap">{{ task.drawing_count }}</span>
+                                                    <span v-if="isTaskLinkedToDrawings(task) && formatDrawingWeight(task)" class="badge bg-label-info text-nowrap">{{ formatDrawingWeight(task) }}</span>
                                                 </template>
+                                                <span v-else-if="formatDrawingWeight(task)" class="badge bg-label-info text-nowrap">{{ formatDrawingWeight(task) }}</span>
                                                 <span v-else class="text-muted">—</span>
                                             </div>
                                         </td>
@@ -1296,6 +1309,7 @@
             .my-task-col-title { min-width: 10rem; }
             .my-task-col-kind { min-width: 5.5rem; }
             .my-task-col-drawing { min-width: 8rem; }
+            .my-task-project-company { font-size: 0.75rem; line-height: 1.2; max-width: 16rem; }
             .my-task-drawing-count-input {
               width: 4rem;
               min-width: 4rem;
