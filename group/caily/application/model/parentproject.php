@@ -1056,55 +1056,93 @@ class ParentProject extends ApplicationModel {
             ];
         }
 
+        // One create at a time: the 管理番号 check and the insert must not interleave with another
+        // create (two people opening the form got the same number), and a request sent twice
+        // (double click, network retry) must not add the building twice.
+        $lockAcquired = $this->acquireCreateLock();
         try {
-            // Insert parent project data
-            $parent_project_id = $this->query_insert($data);
-            
-            if (!$parent_project_id) {
+            $recent = $this->findRecentSameCreate($data);
+            if ($recent) {
                 return [
-                    'status' => 'error',
-                    'error' => '建物の作成に失敗しました'
+                    'status' => 'success',
+                    'parent_project_id' => intval($recent['id']),
+                    'project_number' => (string)$recent['project_number'],
+                    'project_number_changed' => false,
+                    'duplicate_request' => true,
+                    'message' => '建物を作成しました'
                 ];
             }
-            
-            $this->saveParentProjectCustomerLinks($parent_project_id, $customerSave, $data['customer_id']);
 
-            // Log the creation
-            $this->logParentProjectAction($parent_project_id, 'created', '建物作成', '', '');
-
-            return [
-                'status' => 'success',
-                'parent_project_id' => $parent_project_id,
-                'message' => '建物を作成しました'
-            ];
-        } catch (Exception $e) {
-            error_log('Parent project create error: ' . $e->getMessage());
-            $msg = $e->getMessage();
-            if (stripos($msg, 'Incorrect string value') !== false) {
-                // Retry once after forcing utf8mb4 (in case static cache skipped ALTER)
-                try {
-                    $this->query(
-                        "ALTER TABLE `{$this->table}` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-                    );
-                    $parent_project_id = $this->query_insert($data);
-                    if ($parent_project_id) {
-                        $this->saveParentProjectCustomerLinks($parent_project_id, $customerSave, $data['customer_id']);
-                        $this->logParentProjectAction($parent_project_id, 'created', '建物作成', '', '');
-                        return [
-                            'status' => 'success',
-                            'parent_project_id' => $parent_project_id,
-                            'message' => '建物を作成しました'
-                        ];
-                    }
-                } catch (Exception $e2) {
-                    error_log('Parent project create retry after utf8mb4 failed: ' . $e2->getMessage());
-                    $msg = $e2->getMessage();
-                }
+            // 管理番号: the number shown in the form was taken when the form opened; if another
+            // building has saved it since (or it is empty), give this one the next free number.
+            $requestedNumber = trim((string)$data['project_number']);
+            $numberChanged = false;
+            if ($requestedNumber === '' || $this->isProjectNumberTaken($requestedNumber)) {
+                $gen = $this->generateProjectNumber();
+                $data['project_number'] = isset($gen['project_number']) ? $gen['project_number'] : $requestedNumber;
+                $numberChanged = $requestedNumber !== '' && $data['project_number'] !== $requestedNumber;
+            } else {
+                $data['project_number'] = $requestedNumber;
             }
-            return [
-                'status' => 'error',
-                'error' => 'データベースエラー: ' . $msg
-            ];
+
+            try {
+                // Insert parent project data
+                $parent_project_id = $this->query_insert($data);
+            
+                if (!$parent_project_id) {
+                    return [
+                        'status' => 'error',
+                        'error' => '建物の作成に失敗しました'
+                    ];
+                }
+            
+                $this->saveParentProjectCustomerLinks($parent_project_id, $customerSave, $data['customer_id']);
+
+                // Log the creation
+                $this->logParentProjectAction($parent_project_id, 'created', '建物作成', '', '');
+
+                return [
+                    'status' => 'success',
+                    'parent_project_id' => $parent_project_id,
+                    'project_number' => $data['project_number'],
+                    'project_number_changed' => $numberChanged,
+                    'message' => '建物を作成しました'
+                ];
+            } catch (Exception $e) {
+                error_log('Parent project create error: ' . $e->getMessage());
+                $msg = $e->getMessage();
+                if (stripos($msg, 'Incorrect string value') !== false) {
+                    // Retry once after forcing utf8mb4 (in case static cache skipped ALTER)
+                    try {
+                        $this->query(
+                            "ALTER TABLE `{$this->table}` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+                        );
+                        $parent_project_id = $this->query_insert($data);
+                        if ($parent_project_id) {
+                            $this->saveParentProjectCustomerLinks($parent_project_id, $customerSave, $data['customer_id']);
+                            $this->logParentProjectAction($parent_project_id, 'created', '建物作成', '', '');
+                            return [
+                                'status' => 'success',
+                                'parent_project_id' => $parent_project_id,
+                                'project_number' => $data['project_number'],
+                                'project_number_changed' => $numberChanged,
+                                'message' => '建物を作成しました'
+                            ];
+                        }
+                    } catch (Exception $e2) {
+                        error_log('Parent project create retry after utf8mb4 failed: ' . $e2->getMessage());
+                        $msg = $e2->getMessage();
+                    }
+                }
+                return [
+                    'status' => 'error',
+                    'error' => 'データベースエラー: ' . $msg
+                ];
+            }
+        } finally {
+            if ($lockAcquired) {
+                $this->releaseCreateLock();
+            }
         }
     }
 
@@ -2231,6 +2269,59 @@ class ParentProject extends ApplicationModel {
     /**
      * Generate a unique project number for parent projects
      */
+    // ---- create: serialize, 管理番号, repeated requests
+
+    private function acquireCreateLock() {
+        try {
+            $row = $this->fetchOne("SELECT GET_LOCK('" . $this->quote(DB_PREFIX . 'parent_project_create') . "', 10) AS l");
+            return !empty($row) && intval($row['l']) === 1;
+        } catch (Exception $e) {
+            error_log('parent project create lock failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    private function releaseCreateLock() {
+        try {
+            $this->fetchOne("SELECT RELEASE_LOCK('" . $this->quote(DB_PREFIX . 'parent_project_create') . "') AS l");
+        } catch (Exception $e) {
+            error_log('parent project create unlock failed: ' . $e->getMessage());
+        }
+    }
+
+    /** Is the 管理番号 used by another building (any status)? */
+    private function isProjectNumberTaken($projectNumber) {
+        $row = $this->fetchOne(sprintf(
+            "SELECT id FROM %s WHERE project_number = '%s' LIMIT 1",
+            $this->table,
+            $this->quote((string)$projectNumber)
+        ));
+        return !empty($row);
+    }
+
+    /**
+     * The same building created by the same user a moment ago: the create request was sent
+     * twice (double click on 保存, a retried request). Returns that row, or null.
+     */
+    private function findRecentSameCreate(array $data) {
+        $since = date('Y-m-d H:i:s', time() - 30);
+        $row = $this->fetchOne(sprintf(
+            "SELECT id, project_number FROM %s
+             WHERE created_by = '%s' AND created_at >= '%s'
+               AND project_name = '%s' AND company_name = '%s'
+               AND IFNULL(customer_id, 0) = %d AND IFNULL(requests, '') = '%s'
+             ORDER BY id DESC LIMIT 1",
+            $this->table,
+            $this->quote((string)$data['created_by']),
+            $since,
+            $this->quote((string)$data['project_name']),
+            $this->quote((string)$data['company_name']),
+            intval($data['customer_id']),
+            $this->quote((string)$data['requests'])
+        ));
+        return $row ?: null;
+    }
+
     function generateProjectNumber() {
         // Get the latest 50 project numbers to analyze the pattern
         $query = "SELECT project_number FROM " . $this->table . " ORDER BY id DESC LIMIT 50";

@@ -2484,7 +2484,21 @@
                     }
                 }
             },
+            /**
+             * 保存: one save at a time. The flag is set before anything is awaited (the 完了 / 省エネ
+             * sharing questions): a second click meanwhile used to start another save and create
+             * the 案件 twice.
+             */
             async saveProject() {
+                if (this.savingProject) return;
+                this.savingProject = true;
+                try {
+                    await this.doSaveProject();
+                } finally {
+                    this.savingProject = false;
+                }
+            },
+            async doSaveProject() {
                 if (!this.project) {
                     if (typeof showMessage === 'function') showMessage('プロジェクトデータが読み込まれていません。', true);
                     return;
@@ -2535,7 +2549,6 @@
                 
                 // Save custom field values (no need to save set_id since we use all sets)
                 this.project.custom_fields = JSON.stringify(this.prepareCustomFieldsForSave());
-                this.savingProject = true;
                 try {
                     const isCreate = !!this.formCreateMode;
                     const formData = new FormData();
@@ -2659,8 +2672,6 @@
                     } else {
                         alert('プロジェクトの更新に失敗しました。');
                     }
-                } finally {
-                    this.savingProject = false;
                 }
             },
             cancelEdit() {

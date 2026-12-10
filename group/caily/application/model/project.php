@@ -3261,6 +3261,28 @@ class Project extends ApplicationModel {
         return null;
     }
 
+    /**
+     * The same 案件 (building, department, name, 区分) created by the same user in the last 30
+     * seconds: the create request was sent twice. Returns that row, or null.
+     */
+    private function findRecentSameProjectCreate(array $data) {
+        $row = $this->fetchOne(sprintf(
+            "SELECT id FROM %s
+             WHERE created_by = '%s' AND created_at >= '%s' AND status <> 'deleted'
+               AND IFNULL(parent_project_id, 0) = %d AND IFNULL(department_id, 0) = %d
+               AND name = '%s' AND IFNULL(project_order_type, '') = '%s'
+             ORDER BY id DESC LIMIT 1",
+            $this->table,
+            $this->escape((string)$data['created_by']),
+            date('Y-m-d H:i:s', time() - 30),
+            intval($data['parent_project_id']),
+            intval($data['department_id']),
+            $this->escape((string)$data['name']),
+            $this->escape((string)$data['project_order_type'])
+        ));
+        return $row ?: null;
+    }
+
     function create($params = null) {
     
             // Get data from $_POST if no params provided
@@ -3362,6 +3384,18 @@ class Project extends ApplicationModel {
             return [
                 'success' => false,
                 'message' => 'Project name is required'
+            ];
+        }
+        // The create request sent twice (double click on 保存, a retried request): return the 案件
+        // this user created a moment ago instead of adding it again. Requests of one session run
+        // one after another (PHP session lock), so the second one sees the first one's row.
+        $recent = $this->findRecentSameProjectCreate($data);
+        if ($recent) {
+            return [
+                'status' => 'success',
+                'project_id' => intval($recent['id']),
+                'duplicate_request' => true,
+                'message' => 'Project created successfully'
             ];
         }
         // Check duplicate project_number

@@ -23,7 +23,7 @@ if (!$permModel->hasDepartmentPermission('project_add')) {
                     <div class="d-flex justify-content-between align-items-center mb-4">
                         <h5 class="card-title"><span data-i18n="建物登録">建物登録</span></h5>
                         <div>
-                            <button class="btn btn-success btn-sm me-2" @click="saveParentProject" title="保存">
+                            <button class="btn btn-success btn-sm me-2" @click="saveParentProject" :disabled="saving" title="保存">
                                 <i class="fa fa-save me-1"></i><span data-i18n="保存">保存</span>
                             </button>
                             <a href="index.php" class="btn btn-secondary btn-sm" title="キャンセル">
@@ -303,7 +303,7 @@ if (!$permModel->hasDepartmentPermission('project_add')) {
                     </div>
                     <div class="col-12 mt-4">
                         <div class="d-flex justify-content-center">
-                            <button class="btn btn-success me-3" @click="saveParentProject">
+                            <button class="btn btn-success me-3" @click="saveParentProject" :disabled="saving">
                                 <i class="fa fa-save me-1"></i><span data-i18n="保存">保存</span>
                             </button>
                             <a href="index.php" class="btn btn-secondary" title="キャンセル">
