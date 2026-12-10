@@ -4071,11 +4071,13 @@ var projectTable;
             // 納品済み (same rule as the 納期 columns); a 完了 / キャンセル project keeps only that mark
             var isDelivered = !isDone && isProjectNoukiDelivered(item);
             var deliveredLabel = typeof translateText === 'function' ? translateText('納品済み') : '納品済み';
-            // line 1: department / order type; line 2: date + 納品済み / 完了 / キャンセル (never wraps)
+            // line 1: department / order type; line 2 (indented like a tree): date + 納品済み / 完了 / キャンセル (never wraps)
             parts.push(
                 '<div class="mb-1' + (isDone ? ' other-dept-nouki-done' : '') + '">' +
                     '<div><span class="badge ' + badgeClass + '" title="' + title + (title ? ' ' : '') + label + '" style="max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;">' + label + '</span></div>' +
-                    '<div class="d-flex align-items-center gap-1 text-nowrap" style="margin-top:2px;">' +
+                    // tree branch: the date line hangs under its label
+                    '<div class="d-flex align-items-center gap-1 text-nowrap" style="margin-top:2px;padding-left:4px;">' +
+                        '<span class="text-muted ' + REMOVE_FOR_EXCEL_CLASS + '" aria-hidden="true" style="line-height:1;">└</span>' +
                         '<span class="small">' + dateHtml + '</span>' +
                         (isDone ? '<span class="badge ' + doneBadgeClass + '" style="font-size:0.65rem;">' + escapeHtmlForNote(doneLabel) + '</span>' : '') +
                         (isDelivered ? '<span class="badge bg-label-success" style="font-size:0.65rem;">' + escapeHtmlForNote(deliveredLabel) + '</span>' : '') +
