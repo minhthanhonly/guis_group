@@ -1290,7 +1290,7 @@ class Project extends ApplicationModel {
     /**
      * For each list row: nearest deadlines of sibling projects under the same parent
      * that belong to other departments (他部署の納期). 完了 / キャンセル projects are listed too
-     * (after the open ones, flagged by status); 削除 ones are not.
+     * (flagged by status); 削除 ones are not. Order: latest deadline first, like the 他部署の案件 popup.
      */
     private function attachOtherDeptNoukiList(array &$data) {
         if (empty($data)) {
@@ -1336,7 +1336,7 @@ class Project extends ApplicationModel {
                    AND p.status <> 'deleted'
              ) t
              WHERE t.nearest_nouki < '%s'
-             ORDER BY t.parent_project_id ASC, (t.status IN ('completed', 'cancelled')) ASC, t.nearest_nouki ASC, t.child_project_id ASC",
+             ORDER BY t.parent_project_id ASC, t.nearest_nouki DESC, t.child_project_id DESC",
             $sentinel,
             $sentinel,
             $sentinel,
