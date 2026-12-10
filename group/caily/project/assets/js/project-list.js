@@ -8794,6 +8794,23 @@ var projectTable;
                         if (!selectedDeptId) return true;
                         return parseInt(c.department_id, 10) !== selectedDeptId;
                     });
+                    // 期限 newest first: the nearer of CAILY/GUIS納期, else 期限日; no date last
+                    var childDeadlineKey = function(c) {
+                        var dates = [c.caily_nouki, c.guis_nouki].map(function(v) { return String(v || '').slice(0, 16); })
+                            .filter(function(v) { return v && v > '1970-01-01'; }).sort();
+                        if (dates.length) return dates[0];
+                        var end = String(c.end_date || '').slice(0, 16);
+                        return end > '1970-01-01' ? end : '';
+                    };
+                    otherChildren.sort(function(a, b) {
+                        var ka = childDeadlineKey(a), kb = childDeadlineKey(b);
+                        if (ka !== kb) {
+                            if (!ka) return 1;
+                            if (!kb) return -1;
+                            return ka < kb ? 1 : -1;
+                        }
+                        return (parseInt(b.id, 10) || 0) - (parseInt(a.id, 10) || 0);
+                    });
                     html += '<div class="small fw-bold mt-2 mb-1">' + escapeHtmlForNote(tLabel('他部署の案件')) + ' (' + otherChildren.length + ')</div>';
                     if (!otherChildren.length) {
                         html += '<div class="text-muted small">' + escapeHtmlForNote(tLabel('他部署の案件がありません')) + '</div>';

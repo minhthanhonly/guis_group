@@ -841,10 +841,27 @@ createApp({
         filteredChildProjects() {
             const dept = this.childProjectFilterDepartment;
             const status = this.childProjectFilterStatus;
+            // 期限 newest first: the nearer of CAILY/GUIS納期, else 期限日; no date last
+            const deadlineKey = (p) => {
+                const dates = [p.caily_nouki, p.guis_nouki].map(v => String(v || '').slice(0, 16))
+                    .filter(v => v && v > '1970-01-01').sort();
+                if (dates.length) return dates[0];
+                const end = String(p.end_date || '').slice(0, 16);
+                return end > '1970-01-01' ? end : '';
+            };
             return (this.childProjects || []).filter((p) => {
                 if (dept && String(p.department_name || '').trim() !== dept) return false;
                 if (status && p.status !== status) return false;
                 return true;
+            }).sort((a, b) => {
+                const ka = deadlineKey(a);
+                const kb = deadlineKey(b);
+                if (ka !== kb) {
+                    if (!ka) return 1;
+                    if (!kb) return -1;
+                    return ka < kb ? 1 : -1;
+                }
+                return (parseInt(b.id, 10) || 0) - (parseInt(a.id, 10) || 0);
             });
         },
         parentRequestTypes() {
