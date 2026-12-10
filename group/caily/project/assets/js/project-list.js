@@ -4068,11 +4068,18 @@ var projectTable;
             var isDone = doneText !== '';
             var doneLabel = typeof translateText === 'function' ? translateText(doneText) : doneText;
             var doneBadgeClass = item.status === 'cancelled' ? 'bg-label-secondary' : 'bg-label-success';
+            // 納品済み (same rule as the 納期 columns); a 完了 / キャンセル project keeps only that mark
+            var isDelivered = !isDone && isProjectNoukiDelivered(item);
+            var deliveredLabel = typeof translateText === 'function' ? translateText('納品済み') : '納品済み';
+            // line 1: department / order type; line 2: date + 納品済み / 完了 / キャンセル (never wraps)
             parts.push(
-                '<div class="d-flex align-items-center gap-1 mb-1' + (isDone ? ' other-dept-nouki-done' : '') + '" style="white-space: nowrap;">' +
-                    '<span class="badge ' + badgeClass + '" title="' + title + '">' + label + '</span>' +
-                    '<span class="small">' + dateHtml + '</span>' +
-                    (isDone ? '<span class="badge ' + doneBadgeClass + '" style="font-size:0.65rem;">' + escapeHtmlForNote(doneLabel) + '</span>' : '') +
+                '<div class="mb-1' + (isDone ? ' other-dept-nouki-done' : '') + '">' +
+                    '<div><span class="badge ' + badgeClass + '" title="' + title + (title ? ' ' : '') + label + '" style="max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;">' + label + '</span></div>' +
+                    '<div class="d-flex align-items-center gap-1 text-nowrap" style="margin-top:2px;">' +
+                        '<span class="small">' + dateHtml + '</span>' +
+                        (isDone ? '<span class="badge ' + doneBadgeClass + '" style="font-size:0.65rem;">' + escapeHtmlForNote(doneLabel) + '</span>' : '') +
+                        (isDelivered ? '<span class="badge bg-label-success" style="font-size:0.65rem;">' + escapeHtmlForNote(deliveredLabel) + '</span>' : '') +
+                    '</div>' +
                 '</div>'
             );
         }
@@ -7488,7 +7495,10 @@ var projectTable;
                             return data.map(function(item) {
                                 var label = getOtherDeptNoukiCombinedLabel(item);
                                 var dateStr = formatOtherDeptNoukiDate(item && item.deadline);
-                                return label + ' ' + dateStr + (item && OTHER_DEPT_NOUKI_CLOSED_LABELS[item.status] ? '（' + OTHER_DEPT_NOUKI_CLOSED_LABELS[item.status] + '）' : '');
+                                var mark = item && OTHER_DEPT_NOUKI_CLOSED_LABELS[item.status]
+                                    ? OTHER_DEPT_NOUKI_CLOSED_LABELS[item.status]
+                                    : (isProjectNoukiDelivered(item) ? '納品済み' : '');
+                                return label + ' ' + dateStr + (mark ? '（' + mark + '）' : '');
                             }).join(' / ');
                         }
                         return renderOtherDeptNoukiListCell(row);

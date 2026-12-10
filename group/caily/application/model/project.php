@@ -1314,7 +1314,7 @@ class Project extends ApplicationModel {
         $idsList = implode(',', array_map('intval', array_keys($parentIds)));
         $sentinel = '9999-12-31 23:59:59';
         $rows = $this->fetchAll(sprintf(
-            "SELECT parent_project_id, child_project_id, department_id, department_name, project_order_type, status, nearest_nouki
+            "SELECT parent_project_id, child_project_id, department_id, department_name, project_order_type, status, caily_nouki_status, guis_nouki_status, nearest_nouki
              FROM (
                  SELECT
                      p.parent_project_id,
@@ -1323,6 +1323,8 @@ class Project extends ApplicationModel {
                      COALESCE(d.name, '') AS department_name,
                      COALESCE(p.project_order_type, '') AS project_order_type,
                      p.status,
+                     COALESCE(p.caily_nouki_status, '') AS caily_nouki_status,
+                     COALESCE(p.guis_nouki_status, '') AS guis_nouki_status,
                      LEAST(
                          COALESCE(CASE WHEN p.caily_nouki IS NOT NULL AND p.caily_nouki > '1970-01-01' THEN p.caily_nouki END, '%s'),
                          COALESCE(CASE WHEN p.guis_nouki IS NOT NULL AND p.guis_nouki > '1970-01-01' THEN p.guis_nouki END, '%s'),
@@ -1357,6 +1359,8 @@ class Project extends ApplicationModel {
                 'project_order_type' => trim((string)($row['project_order_type'] ?? '')),
                 'project_id' => (int)($row['child_project_id'] ?? 0),
                 'status' => (string)($row['status'] ?? ''),
+                'caily_nouki_status' => (string)($row['caily_nouki_status'] ?? ''),
+                'guis_nouki_status' => (string)($row['guis_nouki_status'] ?? ''),
             ];
         }
 
@@ -1379,6 +1383,8 @@ class Project extends ApplicationModel {
                         'project_order_type' => $item['project_order_type'],
                         'project_id' => $item['project_id'],
                         'status' => $item['status'],
+                        'caily_nouki_status' => $item['caily_nouki_status'],
+                        'guis_nouki_status' => $item['guis_nouki_status'],
                     ];
                 }
             }
