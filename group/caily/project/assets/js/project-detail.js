@@ -884,10 +884,23 @@ const vueApp = createApp({
                 if (currentDept && String(p.department_id || '') === currentDept) return false;
                 return true;
             }).sort((a, b) => {
-                const da = String(a.department_name || '');
-                const db = String(b.department_name || '');
-                if (da !== db) return da.localeCompare(db, 'ja');
-                return (Number(a.id) || 0) - (Number(b.id) || 0);
+                // 期限 newest first (same as 案件一覧 他部署の納期 / 建物詳細): the nearer of CAILY/GUIS納期,
+                // else 期限日; no date last; same date → larger ID first
+                const deadlineKey = (p) => {
+                    const dates = [p.caily_nouki, p.guis_nouki].map(v => String(v || '').slice(0, 16))
+                        .filter(v => v && v > '1970-01-01').sort();
+                    if (dates.length) return dates[0];
+                    const end = String(p.end_date || '').slice(0, 16);
+                    return end > '1970-01-01' ? end : '';
+                };
+                const ka = deadlineKey(a);
+                const kb = deadlineKey(b);
+                if (ka !== kb) {
+                    if (!ka) return 1;
+                    if (!kb) return -1;
+                    return ka < kb ? 1 : -1;
+                }
+                return (Number(b.id) || 0) - (Number(a.id) || 0);
             });
         },
         energyEstimateFeeRows() {
