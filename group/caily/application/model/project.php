@@ -1289,7 +1289,8 @@ class Project extends ApplicationModel {
 
     /**
      * For each list row: nearest deadlines of sibling projects under the same parent
-     * that belong to other departments (他部署の納期).
+     * that belong to other departments (他部署の納期). 完了 / キャンセル projects are listed too
+     * (after the open ones, flagged by status); 削除 ones are not.
      */
     private function attachOtherDeptNoukiList(array &$data) {
         if (empty($data)) {
@@ -1313,7 +1314,7 @@ class Project extends ApplicationModel {
         $idsList = implode(',', array_map('intval', array_keys($parentIds)));
         $sentinel = '9999-12-31 23:59:59';
         $rows = $this->fetchAll(sprintf(
-            "SELECT parent_project_id, child_project_id, department_id, department_name, project_order_type, nearest_nouki
+            "SELECT parent_project_id, child_project_id, department_id, department_name, project_order_type, status, nearest_nouki
              FROM (
                  SELECT
                      p.parent_project_id,
@@ -1321,6 +1322,7 @@ class Project extends ApplicationModel {
                      p.department_id,
                      COALESCE(d.name, '') AS department_name,
                      COALESCE(p.project_order_type, '') AS project_order_type,
+                     p.status,
                      LEAST(
                          COALESCE(CASE WHEN p.caily_nouki IS NOT NULL AND p.caily_nouki > '1970-01-01' THEN p.caily_nouki END, '%s'),
                          COALESCE(CASE WHEN p.guis_nouki IS NOT NULL AND p.guis_nouki > '1970-01-01' THEN p.guis_nouki END, '%s'),
@@ -1329,10 +1331,10 @@ class Project extends ApplicationModel {
                  FROM %sprojects p
                  LEFT JOIN %sdepartments d ON d.id = p.department_id
                  WHERE p.parent_project_id IN (%s)
-                   AND p.status NOT IN ('completed', 'cancelled', 'deleted')
+                   AND p.status <> 'deleted'
              ) t
              WHERE t.nearest_nouki < '%s'
-             ORDER BY t.parent_project_id ASC, t.nearest_nouki ASC, t.child_project_id ASC",
+             ORDER BY t.parent_project_id ASC, (t.status IN ('completed', 'cancelled')) ASC, t.nearest_nouki ASC, t.child_project_id ASC",
             $sentinel,
             $sentinel,
             $sentinel,
@@ -1354,6 +1356,7 @@ class Project extends ApplicationModel {
                 'department_id' => (int)($row['department_id'] ?? 0),
                 'project_order_type' => trim((string)($row['project_order_type'] ?? '')),
                 'project_id' => (int)($row['child_project_id'] ?? 0),
+                'status' => (string)($row['status'] ?? ''),
             ];
         }
 
@@ -1375,6 +1378,7 @@ class Project extends ApplicationModel {
                         'department_name' => $item['department_name'],
                         'project_order_type' => $item['project_order_type'],
                         'project_id' => $item['project_id'],
+                        'status' => $item['status'],
                     ];
                 }
             }

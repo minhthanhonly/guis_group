@@ -4050,6 +4050,9 @@ var projectTable;
         return String(value).substring(0, 10);
     }
 
+    /** 他部署の納期: closed sibling projects (listed after the open ones) and their mark */
+    var OTHER_DEPT_NOUKI_CLOSED_LABELS = { completed: '完了', cancelled: 'キャンセル' };
+
     function renderOtherDeptNoukiListCell(row) {
         var list = row && Array.isArray(row.other_dept_nouki_list) ? row.other_dept_nouki_list : [];
         if (!list.length) return '<span class="text-muted">-</span>';
@@ -4060,10 +4063,16 @@ var projectTable;
             var badgeClass = getOtherDeptNoukiBadgeClass(item.department_name);
             var dateHtml = escapeHtmlForNote(formatOtherDeptNoukiDate(item.deadline));
             var title = escapeHtmlForNote(item.department_name || '');
+            // 完了 / キャンセル sibling projects are listed after the open ones, with a status mark
+            var doneText = OTHER_DEPT_NOUKI_CLOSED_LABELS[item.status] || '';
+            var isDone = doneText !== '';
+            var doneLabel = typeof translateText === 'function' ? translateText(doneText) : doneText;
+            var doneBadgeClass = item.status === 'cancelled' ? 'bg-label-secondary' : 'bg-label-success';
             parts.push(
-                '<div class="d-flex align-items-center gap-1 mb-1" style="white-space: nowrap;">' +
+                '<div class="d-flex align-items-center gap-1 mb-1' + (isDone ? ' other-dept-nouki-done' : '') + '" style="white-space: nowrap;">' +
                     '<span class="badge ' + badgeClass + '" title="' + title + '">' + label + '</span>' +
                     '<span class="small">' + dateHtml + '</span>' +
+                    (isDone ? '<span class="badge ' + doneBadgeClass + '" style="font-size:0.65rem;">' + escapeHtmlForNote(doneLabel) + '</span>' : '') +
                 '</div>'
             );
         }
@@ -7479,7 +7488,7 @@ var projectTable;
                             return data.map(function(item) {
                                 var label = getOtherDeptNoukiCombinedLabel(item);
                                 var dateStr = formatOtherDeptNoukiDate(item && item.deadline);
-                                return label + ' ' + dateStr;
+                                return label + ' ' + dateStr + (item && OTHER_DEPT_NOUKI_CLOSED_LABELS[item.status] ? '（' + OTHER_DEPT_NOUKI_CLOSED_LABELS[item.status] + '）' : '');
                             }).join(' / ');
                         }
                         return renderOtherDeptNoukiListCell(row);
