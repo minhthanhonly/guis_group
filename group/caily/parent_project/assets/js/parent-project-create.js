@@ -4,6 +4,7 @@ createApp({
     mixins: [window.ParentProjectCustomersMixin],
     data() {
         return {
+            saving: false, // 保存 in progress (blocks a second click)
             parentProject: {
                 company_name: '',
                 branch_name: '',
@@ -383,14 +384,32 @@ createApp({
                 window.location.href = 'detail.php?id=' + encodeURIComponent(result.duplicate.id);
             }
         },
+        /**
+         * 保存 (both buttons): one save at a time. A second click while the first one was still
+         * checking for duplicates or posting used to create the building twice. After a successful
+         * save the buttons stay disabled until the page moves to the new building.
+         */
         async saveParentProject() {
-            if (!this.validateParentProjectForm()) {
+            if (this.saving) {
                 return;
+            }
+            this.saving = true;
+            let created = false;
+            try {
+                created = await this.doSaveParentProject();
+            } finally {
+                if (!created) this.saving = false;
+            }
+        },
+        /** @returns {boolean} true when the building was created (the page then redirects) */
+        async doSaveParentProject() {
+            if (!this.validateParentProjectForm()) {
+                return false;
             }
             const duplicateResult = await this.promptDuplicateBuildingIfNeeded();
             if (duplicateResult.useExisting && duplicateResult.duplicate && duplicateResult.duplicate.id) {
                 window.location.href = 'detail.php?id=' + encodeURIComponent(duplicateResult.duplicate.id);
-                return;
+                return true;
             }
             
             try {
@@ -442,10 +461,14 @@ createApp({
                 
                 const response = await axios.post('/api/index.php?model=parentproject&method=create', formData);
                 if (response.data && response.data.status == 'success') {
+                    // 管理番号 already taken by a building saved meanwhile: the server gave the next one
+                    const numberNote = response.data.project_number_changed
+                        ? '\n管理番号 ' + (this.parentProject.project_number || '') + ' は他の建物で使用済みのため、' + response.data.project_number + ' で登録しました。'
+                        : '';
                     // Show success message with SweetAlert2
                     Swal.fire({
                         title: '成功',
-                        text: '建築物を登録しました。',
+                        text: '建築物を登録しました。' + numberNote,
                         icon: 'success',
                         confirmButtonText: 'OK',
                         confirmButtonColor: '#3085d6'
@@ -457,6 +480,7 @@ createApp({
                             window.location.href = 'index.php';
                         }
                     });
+                    return true;
                 } else {
                     showParentProjectError('建物の登録に失敗しました。', response && response.data);
                 }
@@ -464,6 +488,7 @@ createApp({
                 console.error('Error creating parent project:', error);
                 showParentProjectError('建物の作成に失敗しました。', error);
             }
+            return false;
         },
         initSelect2() {
             // Initialize GUIS Receiver Select2

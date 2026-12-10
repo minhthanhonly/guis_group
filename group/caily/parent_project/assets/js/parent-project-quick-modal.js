@@ -849,7 +849,23 @@
                 },
 
                 // ---- save ----
+                /**
+                 * 保存: one save at a time. The flag is set before anything is awaited (the duplicate
+                 * check calls the API): a second click while the first save is still checking or
+                 * posting used to start another save and create the building twice.
+                 */
                 saveParentProjectFromModal: async function () {
+                    if (this.editParentProjectSaving) {
+                        return;
+                    }
+                    this.editParentProjectSaving = true;
+                    try {
+                        await this.doSaveParentProjectFromModal();
+                    } finally {
+                        this.editParentProjectSaving = false;
+                    }
+                },
+                doSaveParentProjectFromModal: async function () {
                     var creating = this.isCreateMode;
                     if (!creating && !this.canEdit) {
                         return;
@@ -890,7 +906,6 @@
                     if (hasError) return;
                     if (!(await this.confirmDuplicateBuildingIfNeeded())) return;
 
-                    this.editParentProjectSaving = true;
                     try {
                         var p = this.editingParentProject;
                         var formData = new FormData();
@@ -930,6 +945,16 @@
                             if (typeof showMessage === 'function') {
                                 showMessage(creating ? '建物を登録しました。' : (response.data.message || '建物情報を更新しました。'), false);
                             }
+                            // 管理番号 already taken by a building saved meanwhile: the server gave the next one
+                            if (creating && response.data.project_number_changed) {
+                                var numberMsg = '管理番号 ' + (p.project_number || '') + ' は他の建物で使用済みのため、'
+                                    + response.data.project_number + ' で登録しました。';
+                                if (typeof Swal !== 'undefined' && Swal.fire) {
+                                    Swal.fire({ icon: 'info', title: '管理番号を変更しました', text: numberMsg, confirmButtonColor: '#3085d6' });
+                                } else {
+                                    window.alert(numberMsg);
+                                }
+                            }
                             this.destroyEditParentWidgets();
                             if (this.openedInMode !== 'view') {
                                 this.closeModal();
@@ -948,8 +973,6 @@
                     } catch (error) {
                         console.error('Error saving parent project:', error);
                         notifyError(creating ? '建物の登録に失敗しました。' : '更新に失敗しました。', error);
-                    } finally {
-                        this.editParentProjectSaving = false;
                     }
                 },
                 /**
