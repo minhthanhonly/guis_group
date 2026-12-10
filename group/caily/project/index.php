@@ -265,7 +265,9 @@ if($_SESSION['show_project'] == 0){
             
             <!-- Active Filters Display -->
             <div id="activeFilters" class="mb-2"></div>
-            <p class="small text-muted mb-2" id="projectTableScrollHint">
+            <!-- hint row: tips on the left, 表示プリセット on the right -->
+            <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+            <p class="small text-muted mb-0" id="projectTableScrollHint">
                 <span id="projectTableTourHintSpaceScroll">
                 <i class="fa fa-info-circle me-1 text-info"></i><span data-i18n="Spaceを押したままドラッグで表を横スクロール">Spaceを押したままドラッグで表を横スクロール</span>
                 </span>
@@ -276,6 +278,8 @@ if($_SESSION['show_project'] == 0){
                     <i class="fa fa-info-circle me-1 text-info"></i><span data-i18n="列見出しの右端をドラッグして列幅を変更できます。">列見出しの右端をドラッグして列幅を変更できます。</span>
                 </span>
             </p>
+            <div id="projectListPresetMount" class="ms-auto" v-show="selectedDepartment"></div>
+            </div>
             <div id="projectListColumnToolsRow" class="d-flex justify-content-end align-items-center gap-2 mb-1 flex-wrap" v-show="selectedDepartment">
                 <div class="form-check form-switch mb-0 text-nowrap" id="noteDisplayOneLineTourTarget">
                     <input class="form-check-input" type="checkbox" id="noteDisplayOneLineSwitch"
@@ -341,15 +345,6 @@ if($_SESSION['show_project'] == 0){
                     </ul>
                 </div>
                 <div id="projectListColumnResetMount" class="project-list-column-reset-tour-target"></div>
-                <?php if (isset($_SESSION['authority']) && $_SESSION['authority'] === 'administrator'): ?>
-                <button type="button"
-                        class="btn btn-sm btn-outline-primary"
-                        id="saveDeptColumnDefaultBtn"
-                        data-pl-reset="save-dept-default"
-                        :title="translateLabel('現在の列設定をこの部署のデフォルトとして保存')">
-                    <i class="fa fa-save me-1"></i><span data-i18n="部署のデフォルトとして保存">部署のデフォルトとして保存</span>
-                </button>
-                <?php endif; ?>
             </div>
             <table id="projectTable" class="table table-striped">
                 

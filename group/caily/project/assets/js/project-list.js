@@ -1835,6 +1835,7 @@ var projectTable;
             var finalW = drag.currentWidth || getProjectTableColumnWidthPx(drag.table, drag.colIdx);
             if (finalW && drag.colName) {
                 saveProjectColumnWidth(drag.departmentId, drag.colName, finalW);
+                clearProjectListPresetSelection();
             }
             projectListColumnResizeDrag = null;
         });
@@ -2062,6 +2063,7 @@ var projectTable;
             return;
         }
         keys.forEach(function(k) { projectListTempHiddenKeys[k] = true; });
+        clearProjectListPresetSelection();
         applyProjectListTemporaryHiddenColumns(projectTable);
         setProjectListHeaderColumnSelection([], '');
         reapplyProjectListColumnWidthsAfterLayout(
@@ -3157,6 +3159,253 @@ var projectTable;
         }
     }
 
+    // --- 表示プリセット (per department, shared by its members; server: Department::*ProjectListPreset*) ---
+    // A preset = the 列設定をエクスポート snapshot: columns (visibility / order / widths) + filters + sort.
+    // lastId: the preset last selected — still the 上書き target after a manual column change deselected it
+    var projectListPresetState = { departmentId: null, presets: [], loading: null, applying: false, lastId: '' };
+    var PROJECT_LIST_PRESET_SELECTED_KEY = 'projectListPresetSelected';
+
+    function getProjectListPresetSelectedId(departmentId) {
+        try {
+            var map = JSON.parse(localStorage.getItem(PROJECT_LIST_PRESET_SELECTED_KEY) || '{}') || {};
+            return map[String(departmentId)] ? String(map[String(departmentId)]) : '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function setProjectListPresetSelectedId(departmentId, presetId) {
+        try {
+            var map = JSON.parse(localStorage.getItem(PROJECT_LIST_PRESET_SELECTED_KEY) || '{}') || {};
+            if (presetId) map[String(departmentId)] = String(presetId); else delete map[String(departmentId)];
+            localStorage.setItem(PROJECT_LIST_PRESET_SELECTED_KEY, JSON.stringify(map));
+        } catch (e) { /* ignore */ }
+    }
+
+    /** The user changed column width / visibility / order by hand: the table no longer matches the preset. */
+    function clearProjectListPresetSelection() {
+        if (projectListPresetState.applying) return;
+        var $sel = $('#projectListPresetSelect');
+        if (!$sel.length || !$sel.val()) return;
+        projectListPresetState.lastId = String($sel.val());
+        $sel.val('');
+        setProjectListPresetSelectedId(projectListPresetState.departmentId, '');
+        refreshProjectListPresetMenu();
+    }
+
+    /** Preset that 上書き / 名前変更 / 削除 act on: the selected one, else the one last selected. */
+    function getProjectListPresetTarget() {
+        return findProjectListPreset($('#projectListPresetSelect').val())
+            || findProjectListPreset(projectListPresetState.lastId);
+    }
+
+    function findProjectListPreset(presetId) {
+        var id = String(presetId || '');
+        return projectListPresetState.presets.find(function(p) { return String(p.id) === id; }) || null;
+    }
+
+    function renderProjectListPresetSelect() {
+        var $sel = $('#projectListPresetSelect');
+        if (!$sel.length) return;
+        var depId = projectListPresetState.departmentId;
+        var selected = getProjectListPresetSelectedId(depId);
+        if (selected && !findProjectListPreset(selected)) {
+            selected = '';
+            setProjectListPresetSelectedId(depId, '');
+        }
+        if (selected) projectListPresetState.lastId = selected;
+        if (projectListPresetState.lastId && !findProjectListPreset(projectListPresetState.lastId)) {
+            projectListPresetState.lastId = '';
+        }
+        var html = '<option value="">' + escapeHtmlForNote(translateText('プリセットを選択')) + '</option>';
+        projectListPresetState.presets.forEach(function(p) {
+            var by = p.created_by_name ? '（' + p.created_by_name + '）' : '';
+            html += '<option value="' + escapeHtmlForNote(String(p.id)) + '" title="' + escapeHtmlForNote(p.name + by) + '">'
+                + escapeHtmlForNote(p.name) + '</option>';
+        });
+        $sel.html(html).val(selected);
+        refreshProjectListPresetMenu();
+    }
+
+    /** 上書き / 名前変更 / 削除 only for the selected preset's creator or an administrator */
+    function refreshProjectListPresetMenu() {
+        var preset = getProjectListPresetTarget();
+        var canManage = !!(preset && (preset.can_manage === true || String(preset.can_manage) === '1'));
+        $('#projectListPresetMenu [data-pl-preset="overwrite"], #projectListPresetMenu [data-pl-preset="rename"], #projectListPresetMenu [data-pl-preset="delete"]')
+            .prop('disabled', !canManage)
+            .attr('title', preset && !canManage ? translateText('作成者または管理者のみ変更できます') : null);
+        // show which preset these items act on
+        $('#projectListPresetMenuTarget').text(preset ? preset.name : '').toggleClass('d-none', !preset);
+    }
+
+    function loadProjectListPresets(departmentId) {
+        var depId = departmentId != null ? String(departmentId) : '';
+        projectListPresetState.departmentId = depId;
+        if (!depId) {
+            projectListPresetState.presets = [];
+            renderProjectListPresetSelect();
+            return Promise.resolve([]);
+        }
+        var req = axios.get('/api/index.php?model=department&method=listProjectListPresets&department_id=' + encodeURIComponent(depId))
+            .then(function(res) {
+                if (projectListPresetState.departmentId !== depId) return projectListPresetState.presets; // switched meanwhile
+                var data = res && res.data ? res.data : {};
+                projectListPresetState.presets = Array.isArray(data.presets) ? data.presets : [];
+                renderProjectListPresetSelect();
+                return projectListPresetState.presets;
+            })
+            .catch(function(err) {
+                console.warn('Failed to load project list presets', err);
+                if (projectListPresetState.departmentId === depId) {
+                    projectListPresetState.presets = [];
+                    renderProjectListPresetSelect();
+                }
+                return [];
+            });
+        projectListPresetState.loading = req;
+        return req;
+    }
+
+    function applyProjectListPreset(presetId) {
+        var preset = findProjectListPreset(presetId);
+        var depId = projectListPresetState.departmentId;
+        setProjectListPresetSelectedId(depId, preset ? preset.id : '');
+        projectListPresetState.lastId = preset ? String(preset.id) : '';
+        refreshProjectListPresetMenu();
+        if (!preset) return;
+        var defs = customFieldColumnDefinitions || [];
+        var config = normalizeProjectColumnConfigImport(preset.config, defs);
+        if (!config) {
+            showProjectListError(translateText('プリセットの設定を読み込めませんでした'));
+            return;
+        }
+        projectListPresetState.applying = true;
+        try {
+            applyProjectColumnConfigImport(config, projectTable, defs, depId);
+        } finally {
+            projectListPresetState.applying = false;
+        }
+        // no popup: the select itself shows which preset is in use
+    }
+
+    function postProjectListPreset(payload) {
+        return axios.post('/api/index.php?model=department&method=saveProjectListPreset', payload).then(function(res) {
+            var data = res && res.data ? res.data : {};
+            if (!data.success) {
+                throw new Error(data.message || translateText('保存に失敗しました'));
+            }
+            return data;
+        });
+    }
+
+    function askProjectListPresetName(defaultName) {
+        var name = window.prompt(translateText('プリセット名'), defaultName || '');
+        if (name === null) return null;
+        name = String(name).replace(/\s+/g, ' ').trim();
+        if (!name) {
+            showProjectListError(translateText('プリセット名を入力してください'));
+            return null;
+        }
+        return name;
+    }
+
+    function handleProjectListPresetAction(action) {
+        var depId = projectListPresetState.departmentId;
+        if (!depId) {
+            showProjectListError(translateText('部署を選択してください'));
+            return;
+        }
+        var preset = getProjectListPresetTarget();
+        var fail = function(err) {
+            var msg = (err && err.response && err.response.data && err.response.data.message) || (err && err.message) || translateText('保存に失敗しました');
+            showProjectListError(msg);
+        };
+        if (action === 'save-new') {
+            var name = askProjectListPresetName('');
+            if (!name) return;
+            postProjectListPreset({ department_id: depId, name: name, config: buildProjectColumnConfigExport(depId) })
+                .then(function(data) {
+                    setProjectListPresetSelectedId(depId, data.id);
+                    projectListPresetState.lastId = String(data.id);
+                    if (typeof showMessage === 'function') showMessage(translateText('プリセットを保存しました') + '：' + name);
+                    return loadProjectListPresets(depId);
+                })
+                .catch(fail);
+            return;
+        }
+        if (!preset) {
+            showProjectListError(translateText('プリセットを選択してください'));
+            return;
+        }
+        if (action === 'overwrite') {
+            if (!window.confirm(translateText('現在の表示でプリセットを上書きしますか？') + '\n(' + preset.name + ')')) return;
+            postProjectListPreset({ department_id: depId, id: preset.id, name: preset.name, config: buildProjectColumnConfigExport(depId) })
+                .then(function() {
+                    setProjectListPresetSelectedId(depId, preset.id);
+                    if (typeof showMessage === 'function') showMessage(translateText('プリセットを上書きしました') + '：' + preset.name);
+                    return loadProjectListPresets(depId);
+                })
+                .catch(fail);
+        } else if (action === 'rename') {
+            var newName = askProjectListPresetName(preset.name);
+            if (!newName || newName === preset.name) return;
+            postProjectListPreset({ department_id: depId, id: preset.id, name: newName, config: preset.config })
+                .then(function() { return loadProjectListPresets(depId); })
+                .catch(fail);
+        } else if (action === 'delete') {
+            if (!window.confirm(translateText('プリセットを削除しますか？') + '\n(' + preset.name + ')')) return;
+            axios.post('/api/index.php?model=department&method=deleteProjectListPreset', { id: preset.id })
+                .then(function(res) {
+                    var data = res && res.data ? res.data : {};
+                    if (!data.success) throw new Error(data.message || translateText('削除に失敗しました'));
+                    setProjectListPresetSelectedId(depId, '');
+                    projectListPresetState.lastId = '';
+                    if (typeof showMessage === 'function') showMessage(translateText('プリセットを削除しました') + '：' + preset.name);
+                    return loadProjectListPresets(depId);
+                })
+                .catch(fail);
+        }
+    }
+
+    /** Injected once next to 列設定; reloads the presets whenever the department changes. */
+    function ensureProjectListPresetBar(departmentId) {
+        var $mount = $('#projectListPresetMount');
+        if (!$mount.length) return;
+        if (!$mount.find('#projectListPresetSelect').length) {
+            var html = '' +
+                '<div class="d-flex align-items-center gap-1 project-list-preset-bar">' +
+                    '<i class="fa fa-bookmark text-muted" aria-hidden="true"></i>' +
+                    '<select class="form-select form-select-sm" id="projectListPresetSelect" style="width:auto;max-width:200px;" aria-label="' + escapeHtmlForNote(translateText('表示プリセット')) + '"></select>' +
+                    '<div class="dropdown">' +
+                        '<button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="projectListPresetMenuBtn" data-bs-toggle="dropdown" aria-expanded="false" title="' + escapeHtmlForNote(translateText('プリセットの保存・管理')) + '">' +
+                            '<i class="fa fa-save"></i>' +
+                        '</button>' +
+                        '<ul class="dropdown-menu dropdown-menu-end" id="projectListPresetMenu" aria-labelledby="projectListPresetMenuBtn">' +
+                            '<li><button type="button" class="dropdown-item" data-pl-preset="save-new"><i class="fa fa-plus me-2"></i><span data-i18n="現在の表示を新しいプリセットとして保存">現在の表示を新しいプリセットとして保存</span></button></li>' +
+                            '<li><hr class="dropdown-divider"></li>' +
+                            '<li><h6 class="dropdown-header text-truncate d-none" id="projectListPresetMenuTarget" style="max-width:260px;"></h6></li>' +
+                            '<li><button type="button" class="dropdown-item" data-pl-preset="overwrite"><i class="fa fa-sync-alt me-2"></i><span data-i18n="選択中のプリセットを上書き保存">選択中のプリセットを上書き保存</span></button></li>' +
+                            '<li><button type="button" class="dropdown-item" data-pl-preset="rename"><i class="fa fa-pen me-2"></i><span data-i18n="プリセット名を変更">プリセット名を変更</span></button></li>' +
+                            '<li><button type="button" class="dropdown-item text-danger" data-pl-preset="delete"><i class="fa fa-trash me-2"></i><span data-i18n="プリセットを削除">プリセットを削除</span></button></li>' +
+                        '</ul>' +
+                    '</div>' +
+                '</div>';
+            $mount.html(html);
+            $mount.on('change', '#projectListPresetSelect', function() {
+                applyProjectListPreset($(this).val());
+            });
+            $mount.on('click', '[data-pl-preset]', function(e) {
+                e.preventDefault();
+                if ($(this).prop('disabled')) return;
+                handleProjectListPresetAction($(this).attr('data-pl-preset'));
+            });
+        }
+        var depId = departmentId != null ? String(departmentId) : '';
+        if (depId !== projectListPresetState.departmentId || !$('#projectListPresetSelect option').length) {
+            loadProjectListPresets(depId);
+        }
+    }
+
     function injectProjectListColumnToolsBar() {
         var $mount = $('#projectListColumnResetMount');
         if (!$mount.length || $mount.find('.project-list-column-reset-tools').length) return;
@@ -3208,6 +3457,9 @@ var projectTable;
                 return;
             }
             if (!projectTable || !$.fn.DataTable.isDataTable('#projectTable')) return;
+            if (['show-all-columns', 'visibility', 'width', 'order'].indexOf(action) >= 0) {
+                clearProjectListPresetSelection();
+            }
             if (action === 'show-all-columns') {
                 showAllProjectColumns(projectTable, defs, depId);
             } else if (action === 'visibility') {
@@ -7907,6 +8159,7 @@ var projectTable;
                 initProjectListColumnResize(projectTable, app.selectedDepartment && app.selectedDepartment.id);
                 ensureProjectListColumnToolsRowBeforeTable();
                 injectProjectListColumnToolsBar();
+                ensureProjectListPresetBar(app.selectedDepartment && app.selectedDepartment.id);
                 applyI18nToProjectTableUI();
             }
             
@@ -7931,6 +8184,7 @@ var projectTable;
                 } catch (errCol) { /* skip */ }
             }
             saveProjectColumnOrder(app.selectedDepartment && app.selectedDepartment.id, keys);
+            clearProjectListPresetSelection();
             projectTable.columns.adjust();
             // columns.adjust() may rebuild the scroll-head/scroll-body colgroups, so
             // custom widths must be reapplied afterwards.
@@ -12021,6 +12275,7 @@ var projectTable;
                     const isVisible = !!event.target.checked;
                     // Dropdown 列の表示 overrides session temp-hide for this column
                     delete projectListTempHiddenKeys[columnKey];
+                    clearProjectListPresetSelection();
                     const customDefs = customFieldColumnDefinitions || [];
                     const visibility = loadColumnVisibilityFromLocalStorage(customDefs);
                     if (Object.prototype.hasOwnProperty.call(visibility, columnKey)) {

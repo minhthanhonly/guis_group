@@ -1369,6 +1369,279 @@ class Department extends ApplicationModel {
         }
     }
 
+    // --- Project list presets (per department, shared by its members) ---
+    // A preset is a named snapshot of the 案件一覧 table: columns (visibility / order / widths),
+    // filters and sort — the same JSON as 列設定をエクスポート. Every member can use and create
+    // presets; only the creator or an administrator can overwrite or delete one.
+
+    const PROJECT_LIST_PRESET_NAME_MAX = 50;
+    const PROJECT_LIST_PRESET_CONFIG_MAX_BYTES = 200000;
+
+    private function projectListPresetsTable() {
+        return 'department_project_list_presets';
+    }
+
+    private function ensureProjectListPresetsTable() {
+        static $ensured = false;
+        if ($ensured) {
+            return;
+        }
+        $ensured = true;
+        $table = $this->projectListPresetsTable();
+        try {
+            $row = $this->fetchOne(
+                "SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.TABLES "
+                . "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" . $this->quote($table) . "'"
+            );
+            if (!empty($row['cnt'])) {
+                return;
+            }
+            $this->query(
+                "CREATE TABLE IF NOT EXISTS `{$table}` ("
+                . "`id` INT NOT NULL AUTO_INCREMENT,"
+                . "`department_id` INT NOT NULL,"
+                . "`name` VARCHAR(100) NOT NULL,"
+                . "`config` MEDIUMTEXT NOT NULL COMMENT 'JSON: visibility/order/widths/filters',"
+                . "`created_by` VARCHAR(50) NULL DEFAULT NULL COMMENT 'userid',"
+                . "`updated_by` VARCHAR(50) NULL DEFAULT NULL COMMENT 'userid',"
+                . "`created_at` DATETIME NULL DEFAULT NULL,"
+                . "`updated_at` DATETIME NULL DEFAULT NULL,"
+                . "PRIMARY KEY (`id`),"
+                . "KEY `idx_dept_project_list_presets` (`department_id`)"
+                . ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='案件一覧 表示プリセット（部署共有）'"
+            );
+        } catch (Exception $e) {
+            error_log('ensureProjectListPresetsTable failed: ' . $e->getMessage());
+        }
+    }
+
+    private function currentUseridForPresets() {
+        return isset($_SESSION['userid']) ? (string) $_SESSION['userid'] : '';
+    }
+
+    private function isAdministratorForPresets() {
+        return isset($_SESSION['authority']) && $_SESSION['authority'] === 'administrator';
+    }
+
+    private function canManageProjectListPreset($row) {
+        if ($this->isAdministratorForPresets()) {
+            return true;
+        }
+        $uid = $this->currentUseridForPresets();
+        return $uid !== '' && isset($row['created_by']) && (string) $row['created_by'] === $uid;
+    }
+
+    /** Preset name: trimmed, single-line, at most PROJECT_LIST_PRESET_NAME_MAX characters. */
+    private function normalizeProjectListPresetName($name) {
+        $name = trim(preg_replace('/\s+/u', ' ', (string) $name));
+        if (function_exists('mb_substr')) {
+            $name = mb_substr($name, 0, self::PROJECT_LIST_PRESET_NAME_MAX, 'UTF-8');
+        }
+        return $name;
+    }
+
+    /**
+     * Stored config: the client snapshot (visibility / order / widths / filters), kept as JSON.
+     * The client validates it again (column keys, filter values) when a preset is applied.
+     */
+    private function normalizeProjectListPresetConfig($raw) {
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+            $raw = is_array($decoded) ? $decoded : null;
+        }
+        if (!is_array($raw)) {
+            return null;
+        }
+        $out = array();
+        foreach (array('visibility', 'widths', 'filters') as $key) {
+            if (isset($raw[$key]) && is_array($raw[$key])) {
+                $out[$key] = $raw[$key];
+            }
+        }
+        if (isset($raw['order']) && is_array($raw['order'])) {
+            $out['order'] = array_values(array_filter(array_map('strval', $raw['order']), 'strlen'));
+        }
+        if (!$out) {
+            return null;
+        }
+        return $out;
+    }
+
+    private function formatProjectListPresetRow($row, $withConfig = true) {
+        $item = array(
+            'id' => intval($row['id']),
+            'department_id' => intval($row['department_id']),
+            'name' => (string) $row['name'],
+            'created_by' => isset($row['created_by']) ? (string) $row['created_by'] : '',
+            'created_by_name' => isset($row['created_by_name']) ? (string) $row['created_by_name'] : '',
+            'updated_at' => isset($row['updated_at']) ? $row['updated_at'] : null,
+            'can_manage' => $this->canManageProjectListPreset($row),
+        );
+        if ($withConfig) {
+            $item['config'] = $this->normalizeProjectListPresetConfig(isset($row['config']) ? $row['config'] : null);
+        }
+        return $item;
+    }
+
+    /** GET department_id → the department's presets (name order), each with its config. */
+    function listProjectListPresets() {
+        $departmentId = isset($_GET['department_id']) ? intval($_GET['department_id'])
+            : (isset($_POST['department_id']) ? intval($_POST['department_id']) : 0);
+        if ($departmentId <= 0) {
+            return array('success' => false, 'message' => 'department_id required', 'presets' => array());
+        }
+        $this->ensureProjectListPresetsTable();
+        $rows = (array) $this->fetchAll(sprintf(
+            "SELECT id, department_id, name, config, created_by, updated_at
+             FROM %s
+             WHERE department_id = %d
+             ORDER BY name ASC, id ASC",
+            $this->projectListPresetsTable(),
+            $departmentId
+        ));
+        // creator names in a separate query: no JOIN, so the user table's collation does not matter
+        $names = array();
+        $userids = array();
+        foreach ($rows as $row) {
+            if (!empty($row['created_by'])) {
+                $userids["'" . $this->quote((string) $row['created_by']) . "'"] = true;
+            }
+        }
+        if ($userids) {
+            $users = (array) $this->fetchAll(
+                "SELECT userid, realname FROM " . DB_PREFIX . "user WHERE userid IN (" . implode(',', array_keys($userids)) . ")"
+            );
+            foreach ($users as $u) {
+                $names[(string) $u['userid']] = (string) $u['realname'];
+            }
+        }
+        $presets = array();
+        foreach ($rows as $row) {
+            $uid = isset($row['created_by']) ? (string) $row['created_by'] : '';
+            $row['created_by_name'] = isset($names[$uid]) ? $names[$uid] : '';
+            $presets[] = $this->formatProjectListPresetRow($row);
+        }
+        return array(
+            'success' => true,
+            'department_id' => $departmentId,
+            'presets' => $presets,
+            'is_admin' => $this->isAdministratorForPresets(),
+        );
+    }
+
+    /**
+     * POST JSON { department_id, name, config, id? }. Without id: new preset (any member).
+     * With id: overwrite name / config (creator or administrator only).
+     */
+    function saveProjectListPreset() {
+        $uid = $this->currentUseridForPresets();
+        if ($uid === '') {
+            return array('success' => false, 'message' => 'ログインしてください', 'http_status' => 401);
+        }
+        $data = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($data)) {
+            return array('success' => false, 'message' => 'Invalid JSON');
+        }
+        $departmentId = isset($data['department_id']) ? intval($data['department_id']) : 0;
+        $id = isset($data['id']) ? intval($data['id']) : 0;
+        $name = $this->normalizeProjectListPresetName(isset($data['name']) ? $data['name'] : '');
+        if ($departmentId <= 0) {
+            return array('success' => false, 'message' => '部署を選択してください');
+        }
+        if ($name === '') {
+            return array('success' => false, 'message' => 'プリセット名を入力してください');
+        }
+        $config = $this->normalizeProjectListPresetConfig(isset($data['config']) ? $data['config'] : null);
+        if ($config === null) {
+            return array('success' => false, 'message' => '保存する設定がありません');
+        }
+        $payload = json_encode($config, JSON_UNESCAPED_UNICODE);
+        if ($payload === false || strlen($payload) > self::PROJECT_LIST_PRESET_CONFIG_MAX_BYTES) {
+            return array('success' => false, 'message' => '設定が大きすぎます');
+        }
+        $this->ensureProjectListPresetsTable();
+        $table = $this->projectListPresetsTable();
+        $now = date('Y-m-d H:i:s');
+
+        // the same name twice in one department would be ambiguous in the list
+        $dup = $this->fetchOne(sprintf(
+            "SELECT id FROM %s WHERE department_id = %d AND name = '%s' AND id <> %d LIMIT 1",
+            $table,
+            $departmentId,
+            $this->quote($name),
+            $id
+        ));
+        if ($dup) {
+            return array('success' => false, 'message' => '同じ名前のプリセットがあります');
+        }
+
+        if ($id > 0) {
+            $row = $this->fetchOne(sprintf("SELECT id, department_id, created_by FROM %s WHERE id = %d LIMIT 1", $table, $id));
+            if (!$row || intval($row['department_id']) !== $departmentId) {
+                return array('success' => false, 'message' => 'プリセットが見つかりません');
+            }
+            if (!$this->canManageProjectListPreset($row)) {
+                return array('success' => false, 'message' => '作成者または管理者のみ変更できます', 'http_status' => 403);
+            }
+            $this->query(sprintf(
+                "UPDATE %s SET name = '%s', config = '%s', updated_by = '%s', updated_at = '%s' WHERE id = %d",
+                $table,
+                $this->quote($name),
+                $this->quote($payload),
+                $this->quote($uid),
+                $now,
+                $id
+            ));
+            return array('success' => true, 'id' => $id);
+        }
+
+        $this->query(sprintf(
+            "INSERT INTO %s (department_id, name, config, created_by, updated_by, created_at, updated_at)
+             VALUES (%d, '%s', '%s', '%s', '%s', '%s', '%s')",
+            $table,
+            $departmentId,
+            $this->quote($name),
+            $this->quote($payload),
+            $this->quote($uid),
+            $this->quote($uid),
+            $now,
+            $now
+        ));
+        $row = $this->fetchOne(sprintf(
+            "SELECT id FROM %s WHERE department_id = %d AND name = '%s' ORDER BY id DESC LIMIT 1",
+            $table,
+            $departmentId,
+            $this->quote($name)
+        ));
+        if (!$row) {
+            return array('success' => false, 'message' => '登録に失敗しました。');
+        }
+        return array('success' => true, 'id' => intval($row['id']));
+    }
+
+    /** POST JSON { id } — creator or administrator only. */
+    function deleteProjectListPreset() {
+        if ($this->currentUseridForPresets() === '') {
+            return array('success' => false, 'message' => 'ログインしてください', 'http_status' => 401);
+        }
+        $data = json_decode(file_get_contents('php://input'), true);
+        $id = is_array($data) && isset($data['id']) ? intval($data['id']) : 0;
+        if ($id <= 0) {
+            return array('success' => false, 'message' => 'id required');
+        }
+        $this->ensureProjectListPresetsTable();
+        $table = $this->projectListPresetsTable();
+        $row = $this->fetchOne(sprintf("SELECT id, created_by FROM %s WHERE id = %d LIMIT 1", $table, $id));
+        if (!$row) {
+            return array('success' => false, 'message' => 'プリセットが見つかりません');
+        }
+        if (!$this->canManageProjectListPreset($row)) {
+            return array('success' => false, 'message' => '作成者または管理者のみ削除できます', 'http_status' => 403);
+        }
+        $this->query(sprintf("DELETE FROM %s WHERE id = %d", $table, $id));
+        return array('success' => true, 'id' => $id);
+    }
+
     function removeProjectListColumnDefaults() {
         if (!isset($_SESSION['authority']) || $_SESSION['authority'] !== 'administrator') {
             return array('success' => false, 'message' => '権限がありません', 'http_status' => 403);
