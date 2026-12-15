@@ -1799,6 +1799,7 @@
                                     console.log('Error destroying existing tagify:', e);
                                 }
                             }
+                            this.resetTagifyInput(teamInput);
                             // Gán giá trị team đã chọn
                             const tags = (this.project.team_list || []).map(t => ({ value: t.name, id: t.id }));
                             // Danh sách tất cả team cho whitelist
@@ -2041,6 +2042,16 @@
                     });
                 });
             },
+            // Tagify keeps its instance in input.__tagify, and `new Tagify` on an input that has one returns
+            // that same instance, so adding the saved tags again would show them twice. The value is cleared
+            // too: a new instance loads whatever the input still holds.
+            resetTagifyInput(input) {
+                if (!input) return;
+                if (input.__tagify) {
+                    try { input.__tagify.destroy(); } catch (e) { /* already destroyed */ }
+                }
+                input.value = '';
+            },
             async initManagerMembersTagify() {
                 // departmentUsers đã được load sẵn trong toggleEditMode; chỉ gọi khi chưa có
                 if (!this.departmentUsers || this.departmentUsers.length === 0) {
@@ -2055,7 +2066,7 @@
                 // Khởi tạo Tagify cho manager
                 const managerInput = document.getElementById('manager_tags');
                 if (managerInput && window.Tagify) {
-                    if (managerInput._tagify) managerInput._tagify.destroy();
+                    this.resetTagifyInput(managerInput);
                     const tagify = new Tagify(managerInput, {
                         whitelist: allMembers,
                         enforceWhitelist: false,
@@ -2072,7 +2083,7 @@
                 // Khởi tạo Tagify cho members
                 const membersInput = document.getElementById('members_tags');
                 if (membersInput && window.Tagify) {
-                    if (membersInput._tagify) membersInput._tagify.destroy();
+                    this.resetTagifyInput(membersInput);
                     const tagify = new Tagify(membersInput, {
                         whitelist: allMembers,
                         enforceWhitelist: false,

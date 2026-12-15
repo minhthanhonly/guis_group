@@ -26,6 +26,7 @@
     var ROOT_ID = 'project-form-modal-app';
     var MODAL_ID = 'projectFormModal';
     var vm = null;
+    var opening = null; // { key, promise } while a form is loading
 
     function notifyError(message) {
         if (typeof window.showMessage === 'function') window.showMessage(message, true);
@@ -524,6 +525,14 @@
         if (!options || (!options.projectId && options.mode !== 'create')) {
             return Promise.resolve(false);
         }
-        return instance.openForm(options);
+        // A double click asks for the same form twice: keep the one that is already loading
+        var key = options.mode === 'create' ? 'create' : String(options.projectId);
+        if (opening && opening.key === key) return opening.promise;
+        var current = { key: key, promise: null };
+        opening = current;
+        current.promise = instance.openForm(options).finally(function () {
+            if (opening === current) opening = null;
+        });
+        return current.promise;
     };
 })();
