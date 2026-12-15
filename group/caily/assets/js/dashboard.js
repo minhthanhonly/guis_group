@@ -194,15 +194,27 @@
         // Capture: the lists scroll inside their own boxes
         window.addEventListener('scroll', this.hideProject, { passive: true, capture: true });
         this.$refs.issueModal.addEventListener('hide.bs.modal', this.hideProject);
-        // Moving the node keeps the references and listeners that top.js holds.
-        this.$el.parentNode.querySelectorAll('[data-dash-slot]').forEach(function (slot) {
-          const card = document.getElementById(slot.dataset.dashSlot);
-          if (!card) return;
-          card.classList.remove('mt-4');
-          slot.appendChild(card);
-        });
+        this.placeCards();
+      },
+      watch: {
+        calendarsInMain() {
+          this.$nextTick(this.placeCards);
+        }
       },
       computed: {
+        /** Only with at least one task; a failed load stays visible so it can be retried. */
+        showTasks() {
+          return this.showWork && (this.work.error || !!(this.work.data && this.work.data.tasks.items.length));
+        },
+        showDeadlines() {
+          return this.showWork && (this.work.error || !!(this.work.data && this.work.data.deadlines.items.length));
+        },
+        /** The calendars fill the main column when it has no list of its own. */
+        calendarsInMain() {
+          if (!this.showWork) return true;
+          if (this.work.loading || (this.showRequests && this.recent.loading)) return false;
+          return !this.showTasks && !this.showDeadlines && !this.visibleIssueTypes.length && !this.showRecent;
+        },
         /** Only with at least one request to approve; a failed load stays visible so it can be retried. */
         showPending() {
           return this.canApprove && (this.pending.error || !!(this.pending.data && this.pending.data.total > 0));
@@ -221,13 +233,15 @@
             return state.loading ? '…' : (state.error ? '-' : number);
           };
           const tiles = [];
-          if (this.showWork) {
+          if (this.showTasks) {
             const overdue = data ? Number(data.tasks.overdue) : 0;
             tiles.push(
               { key: 'tasks', label: '自分のタスク', icon: 'fa fa-tasks', tone: 'bg-label-primary', value: value(this.work, data && data.tasks.total), target: 'dash-tasks' },
-              { key: 'overdue', label: '期限超過タスク', icon: 'fa fa-exclamation-triangle', tone: 'bg-label-warning', danger: overdue > 0, value: value(this.work, data && data.tasks.overdue), target: 'dash-tasks' },
-              { key: 'deadlines', label: '7日以内の納期案件', icon: 'fa fa-calendar-check', tone: 'bg-label-success', value: value(this.work, data && data.deadlines.total), target: 'dash-deadlines' }
+              { key: 'overdue', label: '期限超過タスク', icon: 'fa fa-exclamation-triangle', tone: 'bg-label-warning', danger: overdue > 0, value: value(this.work, data && data.tasks.overdue), target: 'dash-tasks' }
             );
+          }
+          if (this.showDeadlines) {
+            tiles.push({ key: 'deadlines', label: '7日以内の納期案件', icon: 'fa fa-calendar-check', tone: 'bg-label-success', value: value(this.work, data && data.deadlines.total), target: 'dash-deadlines' });
           }
           if (this.showRequests && !this.canApprove) {
             tiles.push({ key: 'mine', label: '申請中', icon: 'fa fa-hourglass-half', tone: 'bg-label-warning', value: value(this.mine, this.mine.data && this.mine.data.total), target: 'dash-recent' });
@@ -374,6 +388,17 @@
           const days = Number(row.days_left);
           if (days <= 0) return { text: this.t('今日'), className: 'bg-label-warning' };
           return { text: this.t('あと{n}日', { n: days }), className: days <= 2 ? 'bg-label-primary' : 'bg-label-secondary' };
+        },
+        /** Puts the cards of top.js into their columns; moving a node keeps the references and listeners it holds. */
+        placeCards() {
+          const place = this.calendarsInMain ? 'main' : 'side';
+          document.querySelectorAll('#dashboardApp [data-dash-slot]').forEach(function (slot) {
+            const card = document.getElementById(slot.dataset.dashSlot);
+            const area = slot.closest('[data-dash-place]');
+            if (!card || (area && area.dataset.dashPlace !== place)) return;
+            card.classList.remove('mt-4');
+            slot.appendChild(card);
+          });
         },
         projectStatus(row) {
           const key = (row.detail || {}).status;

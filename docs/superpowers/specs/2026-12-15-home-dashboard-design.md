@@ -12,10 +12,10 @@ Mở trang chủ là biết ngay hôm nay phải làm gì: task của mình, h�
 ## Bố cục
 
 1. **Dải trên cùng:** lời chào, ngày, giờ 出社/退社, hai nút chấm công. Bỏ hình minh họa.
-2. **3 ô số, ở đầu cột chính:** 自分のタスク, 期限超過タスク, 7日以内の納期案件. Số đơn 承認待ち nằm ở tiêu đề khung 承認待ち. Chỉ 期限超過 dùng màu đỏ, và chỉ khi lớn hơn 0.
-3. **Cột chính (khoảng 2/3):** 対応が必要なタスク (5 dòng), 直近の納期 (tất cả dự án trong 7 ngày, cuộn trong khung), 部署の確認事項, 最近の申請 (chỉ hiện khi có đơn).
+2. **3 ô số, ở đầu cột chính:** 自分のタスク, 期限超過タスク, 7日以内の納期案件. Hai ô về task ẩn khi không có task, ô 納期案件 ẩn khi không có dự án. Số đơn 承認待ち nằm ở tiêu đề khung 承認待ち. Chỉ 期限超過 dùng màu đỏ, và chỉ khi lớn hơn 0.
+3. **Cột chính (khoảng 2/3):** 対応が必要なタスク (5 dòng, ẩn khi không có task), 直近の納期 (tất cả dự án trong 7 ngày, cuộn trong khung, ẩn khi không có), 部署の確認事項, 最近の申請 (chỉ hiện khi có đơn).
 4. **Cột phụ (khoảng 1/3):** お知らせ, 承認待ち, 今後の予定 và CAILY休暇 (mỗi khung 7 ngày tới, nhóm theo ngày).
-   User không có các mục dự án/task: 今後の予定 và CAILY休暇 chuyển sang cột chính, nằm trên 勤怠統計.
+   User không có các mục dự án/task, hoặc cột chính không có khung danh sách nào: 今後の予定 và CAILY休暇 chuyển sang cột chính, nằm trên 勤怠統計.
 5. **Cuối cột chính:** 勤怠統計, giữ nguyên chức năng và quyền xem.
 
 Khác ảnh mockup: giữ menu và thanh trên cùng hiện có; không có checkbox ở dòng task; 今後の予定 và CAILY休暇 dùng lại lịch dạng danh sách (FullCalendar) như trang cũ, mỗi lần 7 ngày, bắt đầu từ hôm nay, không lùi về quá khứ. Tiêu đề không ghi khoảng ngày; nút ‹ chỉ hiện sau khi đã bấm ›.

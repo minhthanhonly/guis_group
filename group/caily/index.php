@@ -156,12 +156,12 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
           </button>
         </div>
 
-        <section v-if="showWork" class="card" id="dash-tasks">
+        <section v-if="showTasks" class="card" id="dash-tasks">
           <div class="card-header">
             <h5 class="card-title mb-0">{{ t('対応が必要なタスク') }}</h5>
             <a class="btn btn-sm btn-primary" v-if="work.data" :href="root + 'project/task_overview.php'">{{ t('すべて見る') }}</a>
           </div>
-          <dash-state :state="work" :empty="!work.data || !work.data.tasks.items.length" :empty-text="t('担当しているタスクはありません')" :t="t" @retry="loadWork">
+          <dash-state :state="work" :empty="false" :t="t" @retry="loadWork">
             <table class="table dash-table">
               <thead><tr><th>{{ t('タスク') }}</th><th>{{ t('案件名') }}</th><th>{{ t('期限') }}</th><th>{{ t('状態') }}</th></tr></thead>
               <tbody>
@@ -176,12 +176,12 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
           </dash-state>
         </section>
 
-        <section v-if="showWork" class="card" id="dash-deadlines">
+        <section v-if="showDeadlines" class="card" id="dash-deadlines">
           <div class="card-header">
             <h5 class="card-title mb-0">{{ t('直近の納期') }} <small class="text-body-secondary">{{ t('7日以内') }}</small></h5>
             <a class="btn btn-sm btn-primary" v-if="work.data" :href="root + 'project/'">{{ t('案件一覧') }}</a>
           </div>
-          <dash-state :state="work" :empty="!work.data || !work.data.deadlines.items.length" :empty-text="t('7日以内に納期がある担当案件はありません')" :t="t" @retry="loadWork">
+          <dash-state :state="work" :empty="false" :t="t" @retry="loadWork">
             <div class="dash-scroll" v-scrollbar tabindex="0" role="region" :aria-label="t('直近の納期')">
             <table class="table dash-table">
               <thead><tr><th>{{ t('案件名') }}</th><th>{{ t('受注形態') }}</th><th>{{ t('納期種別') }}</th><th>{{ t('納期') }}</th><th>{{ t('進捗') }}</th><th>{{ t('担当') }}</th></tr></thead>
@@ -232,7 +232,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
           </dash-state>
         </section>
 
-        <div v-if="!showWork" class="dash-calendars">
+        <div v-show="calendarsInMain" class="dash-calendars" data-dash-place="main">
           <div data-dash-slot="dash-schedule"></div>
           <div data-dash-slot="dash-dayoff"></div>
         </div>
@@ -285,8 +285,10 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
           </dash-state>
         </section>
 
-        <div v-if="showWork" data-dash-slot="dash-schedule"></div>
-        <div v-if="showWork" data-dash-slot="dash-dayoff"></div>
+        <div v-show="!calendarsInMain" class="dash-calendars-side" data-dash-place="side">
+          <div data-dash-slot="dash-schedule"></div>
+          <div data-dash-slot="dash-dayoff"></div>
+        </div>
 
         <section class="card" id="dash-weather">
           <div class="card-header">
