@@ -38,6 +38,10 @@ Màn hình hẹp xếp thành một cột. Có dark mode, tiếng Nhật và ti�
 - "Quản lý bộ phận" là `user_department.project_manager = 1` của **đúng bộ phận đó**. Không dùng `isCurrentUserDepartmentProjectManager()`, vì hàm này đúng với mọi bộ phận.
 - Người không có quyền duyệt có thêm ô số 申請中 (đơn của mình đang chờ); CAILY thì không.
 
+## Thời tiết
+
+Khung 天気予報 ở cuối cột phụ: hiện tại, theo giờ đến hết hôm nay (tối thiểu 6 giờ), và 5 ngày. Trình duyệt xin quyền vị trí; user đồng ý thì dùng vị trí đó (làm tròn 0,1 độ, khoảng 10 km, không lưu theo user). Không được thì theo thành phố của 支店: 名古屋, 横浜, CAILY là ホーチミン. Chưa đặt 支店: nhóm 7 hoặc trình duyệt ở múi giờ Việt Nam xem ホーチミン, còn lại xem 名古屋. Nguồn MET Norway, máy chủ gọi và cache tối thiểu 30 phút dùng chung.
+
 ## Quy tắc tính
 
 Khung 承認待ち chỉ tính đơn ở trạng thái 申請中, không gồm 承認済（総務対応待ち）. Không có đơn nào thì ẩn khung.
@@ -52,6 +56,7 @@ Máy chủ tính theo giờ Asia/Tokyo. Giá trị không có giờ (00:00) tín
 - **直近の納期, 7日以内の納期案件:** dự án mà tôi là member/manager, có kỳ hạn trong 7 ngày tới.
 - **納期超過案件:** dự án đang chạy đã qua kỳ hạn. Không còn trùng với nhãn 期限超過 ở danh sách dự án, vì danh sách dùng `end_date` cho user GUIS.
 - **納期未設定:** dự án đang chạy chưa có kỳ hạn theo quy tắc trên.
+- **未見積案件:** dự án chưa phát hành đủ báo giá (chưa làm hoặc đang soạn). **未請求案件:** đã báo giá xong nhưng chưa xuất đủ hóa đơn. Cả hai bỏ qua dự án đã hoàn thành, hủy, tạm dừng và 無償; chỉ người có quyền 業務担当 ở bộ phận chính (hoặc admin) thấy, kể cả khi không phải quản lý bộ phận.
 - **未割当タスク:** task đang mở, chưa có người nhận, trong dự án đang chạy.
 
 Bấm vào số ở 部署の確認事項 sẽ mở danh sách ngay trên trang, mỗi dòng có link sang dự án hoặc task **(đề xuất)**. Không dẫn sang danh sách dự án, vì bộ lọc quá hạn phía máy chủ ở đó dùng quy tắc khác nên số sẽ lệch.

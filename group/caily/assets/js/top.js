@@ -755,7 +755,7 @@ document.addEventListener('DOMContentLoaded', async function () {
                 
                 memberListSelect.innerHTML = '';
                 const option = document.createElement('option');
-                option.value = '';
+                option.value = 'all'; // Select2 hides options with an empty value
                 option.textContent = 'すべて';
                 memberListSelect.appendChild(option);
                 memberList.forEach(member => {
@@ -770,7 +770,8 @@ document.addEventListener('DOMContentLoaded', async function () {
             }
         }
 
-        memberListSelect.addEventListener('change', function() {
+        // Select2 triggers a jQuery event only; addEventListener would never hear it
+        $(memberListSelect).on('change', function() {
             changeStatistic();
         });
 
@@ -779,7 +780,7 @@ document.addEventListener('DOMContentLoaded', async function () {
             const type = 'timecard_all';
             const scope = 'monthly';
             const time = moment().format('YYYY-MM');
-            const userid = memberListSelect.value || '';
+            const userid = memberListSelect.value === 'all' ? '' : memberListSelect.value;
             axios.get('/api/index.php?model=timecard&method=getStatistic&type=' + type + '&scope=' + scope + '&time=' + time + '&userid=' + userid)
                 .then(function (response) {
                     if(response.data && response.data.list) {

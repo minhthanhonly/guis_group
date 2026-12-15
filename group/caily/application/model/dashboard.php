@@ -9,6 +9,7 @@ class Dashboard extends ApplicationModel {
     const ROWS = 5;
     const DUE_SOON_DAYS = 7;
     const ISSUES_PER_PAGE = 20;
+    const ISSUE_TYPES = array('unassigned', 'overdue', 'undated', 'unquoted', 'uninvoiced');
     /** Projects that are no longer, or not yet, being worked on. */
     const INACTIVE_STATUSES = "'completed','cancelled','draft','paused','deleted'";
     const CLOSED_TASK_STATUSES = "'completed','cancelled'";
@@ -16,6 +17,8 @@ class Dashboard extends ApplicationModel {
     private $now;
     private $today;
     private $mainDepartments = null;
+    /** Main departments where the user may see 見積/請求 (業務担当). */
+    private $directorDepartments = array();
     /** Main department ids by the dates that make up their project deadline, see deadlineSql(). */
     private $deadlineRules = array('end_date' => array(), 'earliest' => array(), 'caily_nouki' => array());
 
@@ -33,30 +36,33 @@ class Dashboard extends ApplicationModel {
         if (!$this->canViewWork()) {
             return array('can_view_projects' => 0);
         }
-        $departments = $this->managedDepartmentIds();
+        $department = array();
+        foreach (self::ISSUE_TYPES as $type) {
+            $ids = $this->issueDepartmentIds($type);
+            if (!empty($ids)) {
+                $row = $this->fetchOne('SELECT COUNT(*) AS c ' . $this->issueFromSql($type, $ids));
+                $department[$type] = intval($row['c'] ?? 0);
+            }
+        }
         $result = array(
             'can_view_projects' => 1,
             'tasks' => $this->myTasks(),
             'deadlines' => $this->myDeadlines(),
-            'can_view_department' => empty($departments) ? 0 : 1,
+            'can_view_department' => empty($department) ? 0 : 1,
         );
-        if (!empty($departments)) {
-            $result['department'] = array();
-            foreach (array('unassigned', 'overdue', 'undated') as $type) {
-                $row = $this->fetchOne('SELECT COUNT(*) AS c ' . $this->issueFromSql($type, $departments));
-                $result['department'][$type] = intval($row['c'] ?? 0);
-            }
+        if (!empty($department)) {
+            $result['department'] = $department;
         }
         return $result;
     }
 
-    /** Rows behind one department count: type = unassigned | overdue | undated, page from 1. */
+    /** Rows behind one department count: type = one of ISSUE_TYPES, page from 1. */
     function issues() {
         $type = isset($_GET['type']) && is_string($_GET['type']) ? $_GET['type'] : '';
-        if (!in_array($type, array('unassigned', 'overdue', 'undated'), true)) {
+        if (!in_array($type, self::ISSUE_TYPES, true)) {
             return array('http_status' => 400, 'status' => 'error', 'error' => 'Invalid type');
         }
-        $departments = $this->canViewWork() ? $this->managedDepartmentIds() : array();
+        $departments = $this->canViewWork() ? $this->issueDepartmentIds($type) : array();
         if (isset($_GET['department_id']) && $_GET['department_id'] !== '') {
             $departments = array_values(array_intersect($departments, array(intval($_GET['department_id']))));
         }
@@ -72,6 +78,12 @@ class Dashboard extends ApplicationModel {
         if ($type === 'unassigned') {
             $fields = 't.id AS task_id, t.title AS task_title, t.due_date AS due';
             $order = 't.due_date IS NULL, t.due_date, t.id';
+        } elseif ($type === 'unquoted') {
+            $fields = 'p.created_at AS due';
+            $order = 'p.created_at, p.id';
+        } elseif ($type === 'uninvoiced') {
+            $fields = 'p.estimate_date AS due';
+            $order = 'p.estimate_date IS NULL, p.estimate_date, p.id';
         } else {
             $fields = $type === 'overdue' ? $deadline . ' AS due, ' . $this->deadlineKindSql() . ' AS kind' : 'NULL AS due';
             $order = $type === 'overdue' ? $deadline . ', p.id' : 'p.id DESC';
@@ -108,6 +120,8 @@ class Dashboard extends ApplicationModel {
             $this->mainDepartments = array();
             $rows = $this->fetchAll(sprintf(
                 'SELECT ud.department_id, MAX(ud.project_manager) AS project_manager,
+                        MAX(ud.project_director = 1 OR ud.project_director_stat = 1
+                            OR ud.project_director_view = 1 OR ud.project_director_edit = 1) AS is_director,
                         MAX(ud.project_view_end_date) AS view_end_date, MAX(d.name) AS name
                  FROM %1$suser_department ud JOIN %1$sdepartments d ON d.id = ud.department_id
                  WHERE ud.userid = \'%2$s\' AND ud.is_guest = 0 GROUP BY ud.department_id',
@@ -117,6 +131,10 @@ class Dashboard extends ApplicationModel {
             foreach ($rows as $row) {
                 $id = intval($row['department_id']);
                 $this->mainDepartments[$id] = intval($row['project_manager']) === 1;
+                // Same permission as the 見積/請求 columns: Project::canUserViewProjectDirectorListColumns()
+                if (intval($row['is_director']) === 1 || ($_SESSION['authority'] ?? '') === 'administrator') {
+                    $this->directorDepartments[] = $id;
+                }
                 // CAILY users see guis_nouki and end_date only with this permission (as in the project list).
                 $canViewAllDates = intval($row['view_end_date']) === 1 || !$this->isCailyBranchUser()
                     || ($_SESSION['authority'] ?? '') === 'administrator';
@@ -138,6 +156,13 @@ class Dashboard extends ApplicationModel {
         return ($_SESSION['authority'] ?? '') === 'administrator'
             ? array_keys($departments)
             : array_keys(array_filter($departments));
+    }
+
+    private function issueDepartmentIds($type) {
+        $this->mainDepartments();
+        return in_array($type, array('unquoted', 'uninvoiced'), true)
+            ? $this->directorDepartments
+            : $this->managedDepartmentIds();
     }
 
     private function mainDepartmentSql() {
@@ -226,7 +251,7 @@ class Dashboard extends ApplicationModel {
             'SELECT COUNT(*) AS total, SUM(' . $this->endOfDeadlineSql('t.due_date') . " < '" . $this->now . "') AS overdue " . $from
         );
         $rows = $this->fetchLimit(
-            'SELECT t.id, t.title, t.status, t.due_date AS due, p.id AS project_id, p.name AS project_name ' . $from
+            'SELECT t.id, t.title, t.status, t.due_date AS due, p.id AS project_id, p.name AS project_name, COALESCE(p.progress, 0) AS progress ' . $from
             . ' ORDER BY t.due_date IS NULL, ' . $this->endOfDeadlineSql('t.due_date') . ', t.id',
             0,
             self::ROWS
@@ -236,6 +261,8 @@ class Dashboard extends ApplicationModel {
             $row['days_left'] = $row['due'] ? $this->daysLeft($row['due']) : '';
         }
         unset($row);
+        $this->attachMembers($rows);
+        $this->attachDetails($rows);
         return array(
             'total' => intval($count['total'] ?? 0),
             'overdue' => intval($count['overdue'] ?? 0),
@@ -335,7 +362,16 @@ class Dashboard extends ApplicationModel {
     private function issueFromSql($type, array $departments) {
         $from = 'FROM ' . DB_PREFIX . 'projects p LEFT JOIN ' . DB_PREFIX . 'departments d ON d.id = p.department_id'
             . ' LEFT JOIN ' . DB_PREFIX . 'parent_projects pp ON pp.id = p.parent_project_id';
-        $where = ' WHERE p.department_id IN (' . implode(',', array_map('intval', $departments)) . ')'
+        $departmentWhere = ' WHERE p.department_id IN (' . implode(',', array_map('intval', $departments)) . ')';
+        if ($type === 'unquoted' || $type === 'uninvoiced') {
+            // The summary statuses are 発行済 only when every 見積/請求 line is issued; 無償 needs neither.
+            $from .= $departmentWhere . " AND p.status NOT IN ('completed', 'cancelled', 'deleted', 'paused')";
+            return $type === 'unquoted'
+                ? $from . " AND COALESCE(p.estimate_status, '') IN ('', '未発行', '見積作成中')"
+                : $from . " AND p.estimate_status IN ('発行済', '発行済み', '承認済み')"
+                    . " AND COALESCE(p.invoice_status, '') IN ('', '未発行', '請求準備')";
+        }
+        $where = $departmentWhere
             . ' AND p.status NOT IN (' . self::INACTIVE_STATUSES . ')';
         if ($type === 'unassigned') {
             return $from . ' JOIN ' . DB_PREFIX . 'tasks t ON t.project_id = p.id' . $where

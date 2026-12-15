@@ -138,7 +138,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
   </div>
 
   <div id="dashboardApp" v-cloak>
-    <div class="dash-grid" :class="{ 'dash-grid-even': !hasSideColumn }">
+    <div class="dash-grid">
       <div class="dash-col">
         <div v-if="tiles.length" class="dash-tiles" :style="{ '--dash-tile-count': Math.max(tiles.length, 3) }">
           <button v-for="tile in tiles" :key="tile.key" type="button" class="card dash-tile" @click="scrollToCard(tile.target)">
@@ -161,7 +161,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
               <tbody>
                 <tr v-for="task in work.data.tasks.items" :key="task.id">
                   <td><a :href="taskUrl(task.project_id, task.id)">{{ task.title }}</a></td>
-                  <td class="dash-sub" :title="task.project_name">{{ task.project_name }}</td>
+                  <td class="dash-sub"><a :href="projectUrl(task.project_id)" aria-describedby="dash-hover-card" @mouseenter="showProject(task, $event)" @mouseleave="hideProject" @focus="showProject(task, $event)" @blur="hideProject">{{ task.project_name }}</a></td>
                   <td class="text-nowrap">{{ formatDate(task.due) }}</td>
                   <td><span class="badge" :class="dueBadge(task).className">{{ dueBadge(task).text }}</span></td>
                 </tr>
@@ -198,7 +198,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
         <section v-if="work.data && work.data.department" class="card">
           <div class="card-header"><h5 class="card-title mb-0">{{ t('部署の確認事項') }}</h5></div>
           <div class="dash-issues">
-            <button v-for="type in issueTypes" :key="type" type="button" class="dash-issue" :disabled="!Number(work.data.department[type])" @click="openIssues(type)">
+            <button v-for="type in visibleIssueTypes" :key="type" type="button" class="dash-issue" :disabled="!Number(work.data.department[type])" @click="openIssues(type)">
               <span>{{ t(issueLabels[type]) }}</span>
               <strong>{{ work.data.department[type] }}</strong>
               <i class="fa fa-chevron-right" aria-hidden="true"></i>
@@ -231,7 +231,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
         <div v-if="showStatistics" data-dash-slot="dash-statistics"></div>
       </div>
 
-      <div v-if="hasSideColumn" class="dash-col">
+      <div class="dash-col">
         <?php if($show_timecard){ ?>
         <section class="card">
           <div class="card-header">
@@ -266,6 +266,38 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
 
         <div v-if="showWork" data-dash-slot="dash-schedule"></div>
         <div v-if="showWork" data-dash-slot="dash-dayoff"></div>
+
+        <section class="card" id="dash-weather">
+          <div class="card-header">
+            <h5 class="card-title mb-0">{{ t('天気予報') }} <small v-if="weather.data" class="text-body-secondary">{{ t(weather.data.city) }}</small></h5>
+          </div>
+          <dash-state :state="weather" :empty="false" :t="t" @retry="loadWeather">
+            <div class="dash-weather-now">
+              <i :class="weatherKind(weather.data.current.symbol).icon" aria-hidden="true"></i>
+              <strong>{{ weather.data.current.temperature }}°C</strong>
+              <span>{{ t(weatherKind(weather.data.current.symbol).label) }}<br><small>{{ t('湿度') }} {{ weather.data.current.humidity }}%・{{ t('風速') }} {{ weather.data.current.wind }}m/s</small></span>
+            </div>
+            <div class="dash-weather-hours" v-scrollbar="{ suppressScrollY: true }" tabindex="0" role="region" :aria-label="t('今日の時間別予報')">
+              <ul>
+                <li v-for="hour in weather.data.hours" :key="hour.time" :title="t(weatherKind(hour.symbol).label)">
+                  <span>{{ Number(hour.time.slice(11, 13)) }}{{ t('時') }}</span>
+                  <i :class="weatherKind(hour.symbol).icon" role="img" :aria-label="t(weatherKind(hour.symbol).label)"></i>
+                  <strong>{{ hour.temperature }}°</strong>
+                  <small>{{ hour.rain }}mm</small>
+                </li>
+              </ul>
+            </div>
+            <ul class="dash-weather-days">
+              <li v-for="day in weather.data.days" :key="day.date" :title="t(weatherKind(day.symbol).label)">
+                <span>{{ day.date === weather.data.today ? t('今日') : formatDate(day.date) }}</span>
+                <i :class="weatherKind(day.symbol).icon" role="img" :aria-label="t(weatherKind(day.symbol).label)"></i>
+                <span><span class="dash-weather-max">{{ day.max }}°</span> / <span class="dash-weather-min">{{ day.min }}°</span></span>
+                <small><i class="fa fa-umbrella" aria-hidden="true"></i> {{ day.rain }}mm</small>
+              </li>
+            </ul>
+            <small class="dash-weather-credit">{{ t('データ提供') }}: <a href="https://www.met.no/en" target="_blank" rel="noopener">MET Norway</a></small>
+          </dash-state>
+        </section>
       </div>
     </div>
 
@@ -291,7 +323,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
           <div class="modal-body" v-scrollbar="{ suppressScrollX: true }">
             <dash-state :state="issues" :empty="!issues.data || !issues.data.items.length" :empty-text="t('該当する項目はありません')" :t="t" @retry="loadIssues(issues.page)">
               <table class="table dash-table">
-                <thead><tr><th>ID</th><th>{{ t('工事番号') }}</th><th v-if="issues.type === 'unassigned'">{{ t('タスク') }}</th><th>{{ t('案件名') }}</th><th>{{ t('部署') }}</th><th v-if="issues.type !== 'undated'">{{ t('期限') }}</th></tr></thead>
+                <thead><tr><th>ID</th><th>{{ t('工事番号') }}</th><th v-if="issues.type === 'unassigned'">{{ t('タスク') }}</th><th>{{ t('案件名') }}</th><th>{{ t('部署') }}</th><th v-if="issues.type === 'unquoted' || issues.type === 'uninvoiced'">{{ t('ステータス') }}</th><th v-if="issues.type !== 'undated'">{{ t(issueDateLabels[issues.type] || '期限') }}</th></tr></thead>
                 <tbody>
                   <tr v-for="row in issues.data.items" :key="(row.task_id || '') + '-' + row.project_id">
                     <td>{{ row.project_id }}</td>
@@ -299,6 +331,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
                     <td v-if="issues.type === 'unassigned'"><a :href="taskUrl(row.project_id, row.task_id)">{{ row.task_title }}</a></td>
                     <td><a :href="projectUrl(row.project_id)" aria-describedby="dash-hover-card" @mouseenter="showProject(row, $event)" @mouseleave="hideProject" @focus="showProject(row, $event)" @blur="hideProject">{{ row.project_name }}</a></td>
                     <td>{{ row.department_name }}</td>
+                    <td v-if="issues.type === 'unquoted' || issues.type === 'uninvoiced'"><span class="badge" :class="projectStatus(row).className">{{ t(projectStatus(row).label) }}</span></td>
                     <td v-if="issues.type !== 'undated'" class="text-nowrap"><span v-if="row.kind" class="badge bg-label-primary me-1">{{ t(deadlineLabels[row.kind]) }}</span>{{ formatDate(row.due) }}</td>
                   </tr>
                 </tbody>
@@ -328,7 +361,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
       <h5 class="card-title mb-0" data-i18n="勤怠統計">勤怠統計</h5>
       <div class="d-flex justify-content-end align-items-center gap-2">
         <select class="form-select select2" id="timecard-statistic-select" data-placeholder="メンバーを選択">
-          <option value="">すべて</option>
+          <option value="all">すべて</option>
           <?php
           foreach ($memberList as $member) {
             echo '<option value="'.$member['id'].'">'.$member['name'].'</option>';
@@ -489,7 +522,6 @@ $view->footing();
     'showRequests' => (string)$_SESSION['group'] !== '7',
     'showWork' => $show_work,
     'showStatistics' => $show_statistics,
-    'showNotices' => $show_timecard,
   ), JSON_UNESCAPED_SLASHES) ?>;
 </script>
 <script src="<?=ROOT?>assets/js/dashboard.js?v=<?=CACHE_VERSION?>"></script>

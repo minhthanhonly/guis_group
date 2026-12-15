@@ -45,7 +45,6 @@
 
 /* Work queues on the left, coordination on the right */
 .dash-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
-.dash-grid-even { grid-template-columns: minmax(0, 1fr); }
 .dash-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .dash-col .card-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem .75rem; }
 .dash-col .card-header > a { flex: none; }
@@ -91,6 +90,25 @@
 .dash-grow { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
 .dash-meta { flex: none; color: var(--bs-secondary-color); font-size: .8125rem; text-align: end; }
 .dash-time { flex: none; min-inline-size: 3rem; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Weather of the user's 支店 */
+.dash-weather-now { display: flex; align-items: center; gap: 1rem; line-height: 1.4; }
+.dash-weather-now > i { font-size: 2.25rem; }
+.dash-weather-now > strong { font-size: 1.75rem; line-height: 1; }
+.dash-weather-hours { position: relative; margin-block-start: .875rem; overflow-x: auto; border-block: 1px solid var(--bs-border-color); }
+.dash-weather-hours ul { display: flex; inline-size: max-content; min-inline-size: 100%; margin: 0; padding: .625rem 0 .875rem; list-style: none; }
+.dash-weather-hours li { display: grid; flex: 1 0 3.25rem; justify-items: center; gap: .25rem; font-size: .8125rem; }
+.dash-weather-hours li > i { font-size: 1.125rem; }
+.dash-weather-days { display: grid; grid-template-columns: repeat(5, minmax(4rem, 1fr)); gap: .25rem; margin: .875rem 0 .5rem; padding: 0; list-style: none; text-align: center; font-size: .8125rem; white-space: nowrap; }
+.dash-weather-days li { display: grid; justify-items: center; gap: .25rem; }
+.dash-weather-days li > i { font-size: 1.375rem; }
+.dash-weather-max { color: var(--bs-danger); font-weight: 600; }
+.dash-weather-min { color: var(--bs-info); font-weight: 600; }
+.dash-weather-credit { display: block; text-align: end; font-size: .6875rem; }
+.dash-weather-sun { color: #f5a623; }
+.dash-weather-moon { color: #7a83c9; }
+.dash-weather-cloud { color: #8a94a6; }
+.dash-weather-rain { color: #3b8fd9; }
 
 /* Both calendars side by side when they are in the main column */
 .dash-calendars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }

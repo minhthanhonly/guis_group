@@ -1,5 +1,5 @@
 <?php
-define('APP_VERSION', '2.3.117');
+define('APP_VERSION', '2.3.124');
 define('CACHE_VERSION', APP_VERSION);
 define('PROJECT_CACHE_VERSION', '1.7.98');
 define('STATS_CACHE_VERSION', '1.0.45');

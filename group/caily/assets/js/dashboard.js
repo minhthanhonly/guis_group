@@ -30,6 +30,7 @@
   };
 
   const PROJECT_STATUSES = {
+    draft: { label: '受付', className: 'bg-secondary' },
     open: { label: '納期検討', className: 'bg-info' },
     confirming: { label: '仮受', className: 'bg-info' },
     quotation: { label: '見積', className: 'bg-info' },
@@ -37,7 +38,24 @@
     waiting_documents: { label: '資料待ち', className: 'bg-warning' },
     in_progress: { label: '進行中', className: 'bg-primary' },
     calculation_completed: { label: '計算終了', className: 'bg-success' },
-    application_in_progress: { label: '申請作業中', className: 'bg-primary' }
+    application_in_progress: { label: '申請作業中', className: 'bg-primary' },
+    waiting_invoice: { label: '請求待ち', className: 'bg-dark' }
+  };
+
+  const WEATHER_KINDS = {
+    clearsky: { label: '快晴', icon: 'fa fa-sun dash-weather-sun' },
+    clearsky_night: { label: '快晴', icon: 'fa fa-moon dash-weather-moon' },
+    fair: { label: '晴れ', icon: 'fa fa-sun dash-weather-sun' },
+    fair_night: { label: '晴れ', icon: 'fa fa-moon dash-weather-moon' },
+    partlycloudy: { label: '晴れ時々くもり', icon: 'fa fa-cloud-sun dash-weather-sun' },
+    partlycloudy_night: { label: '晴れ時々くもり', icon: 'fa fa-cloud-moon dash-weather-moon' },
+    cloudy: { label: 'くもり', icon: 'fa fa-cloud dash-weather-cloud' },
+    fog: { label: '霧', icon: 'fa fa-smog dash-weather-cloud' },
+    rain: { label: '雨', icon: 'fa fa-cloud-rain dash-weather-rain' },
+    heavyrain: { label: '大雨', icon: 'fa fa-cloud-showers-heavy dash-weather-rain' },
+    sleet: { label: 'みぞれ', icon: 'fa fa-snowflake dash-weather-rain' },
+    snow: { label: '雪', icon: 'fa fa-snowflake dash-weather-rain' },
+    thunder: { label: '雷雨', icon: 'fa fa-bolt dash-weather-sun' }
   };
 
   /** The API HTML-escapes every string; Vue escapes again on output, so undo it once here. */
@@ -53,7 +71,14 @@
   }
 
   async function get(params) {
-    const response = await axios.get(API, { params: params });
+    return checked(await axios.get(API, { params: params }));
+  }
+
+  async function post(params, data) {
+    return checked(await axios.post(API, new URLSearchParams(data), { params: params }));
+  }
+
+  function checked(response) {
     if (!response.data || typeof response.data !== 'object' || response.data.error) {
       throw new Error((response.data && response.data.error) || 'Unexpected response');
     }
@@ -141,17 +166,19 @@
           showRequests: !!config.showRequests,
           showWork: !!config.showWork,
           showStatistics: !!config.showStatistics,
-          showNotices: !!config.showNotices,
           language: 'ja',
           translationRevision: 0,
           work: loadable(),
           pending: loadable(),
           recent: loadable(),
           mine: loadable(),
+          weather: loadable(),
+          position: null,
           issues: Object.assign(loadable(), { type: '', page: 1 }),
           hover: { row: null, style: {} },
-          issueTypes: ['unassigned', 'overdue', 'undated'],
-          issueLabels: { unassigned: '未割当タスク', overdue: '納期超過案件', undated: '納期未設定' },
+          issueTypes: ['unassigned', 'overdue', 'undated', 'unquoted', 'uninvoiced'],
+          issueLabels: { unassigned: '未割当タスク', overdue: '納期超過案件', undated: '納期未設定', unquoted: '未見積案件', uninvoiced: '未請求案件' },
+          issueDateLabels: { unquoted: '登録日', uninvoiced: '見積日' },
           deadlineLabels: { caily_nouki: 'CAILY納期', guis_nouki: 'GUIS納期', end_date: '期限日' },
           requestLabels: REQUEST_LABELS,
           requestStatuses: REQUEST_STATUSES
@@ -170,10 +197,6 @@
         });
       },
       computed: {
-        /** Without work sections the calendars are in the main column, so the side may have nothing. */
-        hasSideColumn() {
-          return this.showWork || this.showNotices || this.showPending;
-        },
         /** Only with at least one request to approve; a failed load stays visible so it can be retried. */
         showPending() {
           return this.canApprove && (this.pending.error || !!(this.pending.data && this.pending.data.total > 0));
@@ -201,6 +224,11 @@
           }
           return tiles;
         },
+        /** The server sends only the counts this user may see. */
+        visibleIssueTypes() {
+          const department = (this.work.data && this.work.data.department) || {};
+          return this.issueTypes.filter(function (type) { return type in department; });
+        },
         issuePages() {
           return this.issues.data ? Math.ceil(Number(this.issues.data.total) / Number(this.issues.data.per_page)) : 0;
         }
@@ -219,6 +247,7 @@
         }
         if (this.showWork) this.loadWork();
         if (this.canApprove) this.loadPending();
+        this.startWeather();
         if (this.showRequests) this.loadRecent();
         if (this.showRequests && !this.canApprove) this.loadMine();
       },
@@ -259,6 +288,40 @@
           const items = Array.isArray(body) ? body : (body.data || []);
           return { items: items.slice(0, 5), total: body.pagination ? Number(body.pagination.total) : items.length };
         },
+        /**
+         * Weather where the user is, if they allow it; until then, and when they refuse, for their 支店.
+         * The browser asks once and remembers the answer.
+         */
+        async startWeather() {
+          const self = this;
+          let permission = 'prompt';
+          try {
+            permission = (await navigator.permissions.query({ name: 'geolocation' })).state;
+          } catch (error) { /* older browsers: just ask */ }
+          if (!navigator.geolocation || !window.isSecureContext) permission = 'denied';
+          if (permission !== 'granted') this.loadWeather();
+          if (permission === 'denied') return;
+          navigator.geolocation.getCurrentPosition(function (position) {
+            // About 10 km is enough for a forecast; the exact position never leaves the browser.
+            self.position = {
+              lat: position.coords.latitude.toFixed(1),
+              lon: position.coords.longitude.toFixed(1)
+            };
+            self.loadWeather();
+          }, function () {
+            if (permission === 'granted') self.loadWeather();
+          }, { timeout: 10000, maximumAge: 3600000 });
+        },
+        loadWeather() {
+          const self = this;
+          return this.load(this.weather, function () {
+            const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+            return post({ model: 'weather', method: 'forecast' }, Object.assign({ timezone: timezone }, self.position));
+          });
+        },
+        weatherKind(symbol) {
+          return WEATHER_KINDS[symbol] || WEATHER_KINDS.cloudy;
+        },
         loadPending() {
           const self = this;
           return this.load(this.pending, function () { return self.requests({ approval_queue: 1, status: 'pending' }); });
@@ -296,11 +359,15 @@
           if (days <= 0) return { text: this.t('今日'), className: 'bg-label-warning' };
           return { text: this.t('あと{n}日', { n: days }), className: days <= 2 ? 'bg-label-primary' : 'bg-label-secondary' };
         },
+        projectStatus(row) {
+          const key = (row.detail || {}).status;
+          return PROJECT_STATUSES[key] || { label: key || '-', className: 'bg-secondary' };
+        },
         /** Filled-in lines of the hover card. */
         projectLines(row) {
           const self = this;
           const detail = row.detail || {};
-          const status = PROJECT_STATUSES[detail.status] || { label: detail.status, className: 'bg-secondary' };
+          const status = this.projectStatus(row);
           const delivered = function (value) { return String(value || '').indexOf('納品済み') !== -1; };
           const date = function (value) { return value ? self.formatDate(value) : ''; };
           return [
