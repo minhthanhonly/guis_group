@@ -11,18 +11,6 @@ class NotificationManager {
         this.originalTitle = document.title;
         this.flashInterval = null;
         this.isFlashing = false;
-        this.bridgeHealthUrl = 'http://127.0.0.1:34567/health';
-        this.bridgeShowUrlCandidates = [
-            'http://127.0.0.1:34567/window/show',
-            'http://127.0.0.1:34567/show-window',
-            'http://127.0.0.1:34567/focus-window'
-        ];
-        this.bridgeNotifyUrl = 'http://127.0.0.1:34567/get_notify';
-        this.bridgeStatus = {
-            ok: false,
-            checkedAt: 0,
-            userId: ''
-        };
         this.autoRefreshMs = 30000;
         this.autoRefreshTimer = null;
         this.isSyncingLatest = false;
@@ -87,7 +75,7 @@ class NotificationManager {
             
             // Setup page visibility listener để dừng flash khi user quay lại tab
             this.setupPageVisibilityListener();
-            this.setupElectronWindowTrigger();
+            this.setupDropdownToggle();
             
         } catch (error) {
             console.error('Failed to initialize Firebase Notification Manager:', error);
@@ -116,143 +104,9 @@ class NotificationManager {
         });
     }
 
-    async isNotificationBridgeOpen() {
-        const now = Date.now();
-        // Cache ngắn để tránh gọi health endpoint quá dày.
-        if ((now - this.bridgeStatus.checkedAt) < 5000) {
-            return this.bridgeStatus.ok === true;
-        }
-
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 1500);
-        try {
-            const response = await fetch(this.bridgeHealthUrl, {
-                method: 'GET',
-                signal: controller.signal
-            });
-            if (!response.ok) {
-                this.bridgeStatus = { ok: false, checkedAt: now, userId: '' };
-                return false;
-            }
-            const body = await response.json();
-            const isOk = !!(body && body.ok === true);
-            const appUserId = body && (body.userId || body.storedUserId)
-                ? String(body.userId || body.storedUserId).trim()
-                : '';
-            this.bridgeStatus = { ok: isOk, checkedAt: now, userId: appUserId };
-            return isOk;
-        } catch (e) {
-            this.bridgeStatus = { ok: false, checkedAt: now, userId: '' };
-            return false;
-        } finally {
-            clearTimeout(timeout);
-        }
-    }
-
-    /**
-     * Only restore/focus GUIS Plus when the app session userid matches the web user.
-     */
-    canRestoreAppForCurrentUser() {
-        const webUserId = String(this.userId || (typeof USER_ID !== 'undefined' ? USER_ID : '') || '').trim().toLowerCase();
-        const appUserId = String(this.bridgeStatus.userId || '').trim().toLowerCase();
-        if (!webUserId) return false;
-        // App online but not logged in yet → allow restore (may open login)
-        if (!appUserId) return true;
-        return webUserId === appUserId;
-    }
-
-    async callBridgeAction(url, method) {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 1200);
-        const webUserId = String(this.userId || (typeof USER_ID !== 'undefined' ? USER_ID : '') || '').trim();
-        try {
-            let targetUrl = url;
-            if (webUserId) {
-                const sep = url.indexOf('?') >= 0 ? '&' : '?';
-                targetUrl = url + sep + 'userId=' + encodeURIComponent(webUserId);
-            }
-            const options = {
-                method,
-                signal: controller.signal
-            };
-            if (method === 'POST') {
-                options.headers = { 'Content-Type': 'application/json' };
-                options.body = JSON.stringify({
-                    action: 'show-window',
-                    userId: webUserId,
-                    user_id: webUserId
-                });
-            }
-
-            const response = await fetch(targetUrl, options);
-            if (!response.ok) return false;
-            if (response.status === 204) return true;
-
-            const text = await response.text();
-            if (!text) return true;
-            try {
-                const body = JSON.parse(text);
-                // Treat userid mismatch as "not shown" so web keeps the dropdown open
-                if (body && body.skipped && body.reason === 'userid-mismatch') {
-                    return false;
-                }
-                return body.ok !== false;
-            } catch (e) {
-                return true;
-            }
-        } catch (e) {
-            return false;
-        } finally {
-            clearTimeout(timeout);
-        }
-    }
-
-    async requestElectronShowWindow() {
-        // Refresh bridge health (and app userid) if stale
-        await this.isNotificationBridgeOpen();
-        if (!this.canRestoreAppForCurrentUser()) {
-            console.log('[notification] Skip Electron restore — web userid differs from app userid', {
-                web: this.userId,
-                app: this.bridgeStatus.userId
-            });
-            return false;
-        }
-        for (const url of this.bridgeShowUrlCandidates) {
-            const postOk = await this.callBridgeAction(url, 'POST');
-            if (postOk) return true;
-            const getOk = await this.callBridgeAction(url, 'GET');
-            if (getOk) return true;
-        }
-        return false;
-    }
-
-    async notifyBridgeNewNotification() {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 1200);
-        try {
-            const postRes = await fetch(this.bridgeNotifyUrl, {
-                method: 'POST',
-                signal: controller.signal
-            });
-            if (postRes.ok) return true;
-        } catch (e) {
-            // ignore and fallback to GET
-        } finally {
-            clearTimeout(timeout);
-        }
-
-        try {
-            const getRes = await fetch(this.bridgeNotifyUrl, {
-                method: 'GET'
-            });
-            return getRes.ok;
-        } catch (e) {
-            return false;
-        }
-    }
-
-    setupElectronWindowTrigger() {
-        const trigger = document.getElementById('open_electron_window_trigger');
+    /** Bell: opens / closes the notification dropdown. */
+    setupDropdownToggle() {
+        const trigger = document.getElementById('notification_bell_trigger');
         const menu = document.getElementById('notification_list');
         const dropdownRoot = trigger ? trigger.closest('.dropdown') : null;
         if (!trigger || !menu || !dropdownRoot) return;
@@ -267,13 +121,6 @@ class NotificationManager {
             dropdownRoot.classList.remove('show');
             trigger.setAttribute('aria-expanded', 'false');
         };
-        const toggleDropdown = () => {
-            if (menu.classList.contains('show')) {
-                closeDropdown();
-            } else {
-                openDropdown();
-            }
-        };
 
         document.addEventListener('click', (event) => {
             // composedPath: the clicked node may already be replaced by a re-render of the list
@@ -287,41 +134,13 @@ class NotificationManager {
                 closeDropdown();
             }
         });
-
-        trigger.addEventListener('click', async (event) => {
-            // Chặn bubbling mặc định; dropdown được toggle thủ công để tránh mở đồng thời với app.
+        trigger.addEventListener('click', (event) => {
             event.preventDefault();
             event.stopPropagation();
-            if (typeof event.stopImmediatePropagation === 'function') {
-                event.stopImmediatePropagation();
-            }
-
-            const now = Date.now();
-            const hasFreshBridgeStatus = (now - this.bridgeStatus.checkedAt) < 5000;
-            // Không có trạng thái bridge mới -> mở dropdown ngay để không bị delay.
-            if (!hasFreshBridgeStatus) {
-                toggleDropdown();
-
-                // Thử show app ở background chỉ khi cùng userid
-                this.requestElectronShowWindow().then((shown) => {
-                    if (shown) {
-                        closeDropdown();
-                    }
-                });
-                return;
-            }
-
-            if (!this.bridgeStatus.ok || !this.canRestoreAppForCurrentUser()) {
-                toggleDropdown();
-                return;
-            }
-
-            const shown = await this.requestElectronShowWindow();
-            if (shown) {
+            if (menu.classList.contains('show')) {
                 closeDropdown();
             } else {
-                // Bridge có thể đang chạy nhưng userid khác / show thất bại -> fallback dropdown web.
-                toggleDropdown();
+                openDropdown();
             }
         });
     }
@@ -1202,21 +1021,14 @@ class NotificationManager {
                     // Reload the lists so the new row lands in the right tab / filter
                     await this.syncLatestNotification();
                     this.renderNotificationList();
-                    this.notifyBridgeNewNotification(notif);
-
-                    const bridgeOpen = await this.isNotificationBridgeOpen();
-                    if (!bridgeOpen) {
-                        this.showWindowsNotification(notif);
-                    }
+                    this.showWindowsNotification(notif);
                     this.showToastNotification(notif);
                     if (window.TaskTimer && window.TaskTimer.active) {
                         window.TaskTimer.refresh();
                     }
                     // Flash window title để thu hút sự chú ý (theo ngôn ngữ hiện tại)
-                    if (!bridgeOpen) {
-                        const localized = this.getLocalizedText(notif);
-                        this.startFlashingTitle(localized.title || '新しい通知');
-                    }
+                    const localized = this.getLocalizedText(notif);
+                    this.startFlashingTitle(localized.title || '新しい通知');
                 }
             }
         });

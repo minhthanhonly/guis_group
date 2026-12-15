@@ -664,7 +664,7 @@
                 <!-- Notification -->
                 <li class="nav-item dropdown-notifications navbar-dropdown dropdown me-3 me-xl-2">
                   <a
-                    id="open_electron_window_trigger"
+                    id="notification_bell_trigger"
                     class="nav-link hide-arrow btn btn-icon btn-text-secondary rounded-pill"
                     href="javascript:void(0);"
                     role="button"
