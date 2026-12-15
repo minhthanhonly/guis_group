@@ -1752,6 +1752,16 @@
                     }
                 }
             },
+            // チーム「すべて」: add every team of the 部署 not yet selected. Each add fires the
+            // Tagify 'add' handler, so members and leaders are filled in as for a manual pick.
+            selectAllTeams() {
+                if (!this.tagify) return;
+                const selectedIds = this.tagify.value.map(tag => String(tag.id));
+                const toAdd = (this.filteredTeams || [])
+                    .filter(t => !selectedIds.includes(String(t.id)))
+                    .map(t => ({ value: t.name, id: t.id }));
+                if (toAdd.length) this.tagify.addTags(toAdd);
+            },
             async loadAllTeams() {
                 try {
                     const res = await axios.get('/api/index.php?model=team&method=list');

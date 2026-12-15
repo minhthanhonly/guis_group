@@ -366,7 +366,7 @@
                             </div>
                             <!-- チーム / 担当 are not used by 省エネ departments -->
                             <div class="col-md-4" v-show="(!isEnergyDepartmentProject) && showField('team')">
-                                <label class="form-label"><span data-i18n="チーム">チーム</span></label>
+                                <label class="form-label d-flex align-items-center gap-2"><span data-i18n="チーム">チーム</span><button v-if="isEditMode" class="btn btn-outline-primary btn-xs py-0 px-2 text-nowrap" type="button" @click="selectAllTeams()" :title="translateLabel('すべて選択')"><span data-i18n="すべて">すべて</span></button></label>
                                 <div class="d-flex align-items-center gap-2">
                                     <input v-if="isEditMode" id="team_tags" class="form-control" />
                                     <button v-if="isEditMode" class="btn btn-outline-secondary btn-sm" type="button" @click="clearTagifyTags('team')" :title="translateLabel('すべて削除')"><i class="fa fa-times"></i></button>
