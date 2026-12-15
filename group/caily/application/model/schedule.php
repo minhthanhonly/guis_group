@@ -72,9 +72,14 @@ class Schedule extends ApplicationModel {
 			);
 		}
 		$owner = $this->quote($_SESSION['userid']);
+		$period = "(schedule_date BETWEEN '".$start."' AND '".$end."') OR (schedule_date_end BETWEEN '".$start."' AND '".$end."')";
+		if ($isTop == 1) {
+			// Home page asks for today only: also return entries that started before and end after it.
+			$period .= " OR (schedule_date < '".$start."' AND schedule_date_end > '".$end."' AND schedule_date_end REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}')";
+		}
 		$arrayWhere = array(
 			"schedule_type = 0",
-			"((schedule_date BETWEEN '".$start."' AND '".$end."') OR (schedule_date_end BETWEEN '".$start."' AND '".$end."'))",
+			"(".$period.")",
 			"(IFNULL(public_level, 0) = 0 OR (public_level = 1 AND owner = '".$owner."'))"
 		);
 

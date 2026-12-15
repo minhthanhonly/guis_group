@@ -64,281 +64,287 @@ if (!empty($_SESSION['userid'])) {
     $reqModel->close();
   }
 }
+// パートナー(6)・ゲスト(7) は打刻・お知らせの対象外
+$show_timecard = $_SESSION['group'] != '6' && $_SESSION['group'] != '7';
+$show_statistics = $_SESSION['authority'] == 'administrator' || $_SESSION['authority'] == 'manager' || $is_soumu_user;
+require_once DIR_MODEL . 'dashboard.php';
+$dashboard_model = new Dashboard();
+$show_work = $dashboard_model->canViewWork();
+$dashboard_model->close();
+// 備考だけ先に保存された行は timecard_open が空または 00:00（Timecard::checkin と同じ判定）
+$has_checked_in = !in_array(trim((string)($hash['timecard']['timecard_open'] ?? '')), array('', '00:00', '00:00:00'), true);
+$has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?? '')), array('', '00:00', '00:00:00'), true);
 ?>
+<link rel="stylesheet" href="<?=ROOT?>assets/css/dashboard.css?v=<?=CACHE_VERSION?>" />
 
 <!-- Content -->
-<div class="container-xxl flex-grow-1 container-p-y">
-	<div class="row g-6">
-    <!-- View sales -->
-    <div class="col-md-8 col-lg-6 col-xl-4" style="min-width: 440px;">
-      <div class="card">
-        <div class="d-flex align-items-center row">
-          <div class="col-7">
-            <div class="card-body text-nowrap">
-              <h5 class="card-title mb-0">
-                <span data-welcome-name="<?=htmlspecialchars($welcome_name, ENT_QUOTES, 'UTF-8')?>"
-                  data-welcome-ruby="<?=htmlspecialchars($welcome_ruby, ENT_QUOTES, 'UTF-8')?>"><?=htmlspecialchars($welcome_name, ENT_QUOTES, 'UTF-8')?></span><span data-i18n="<?=$welcome_suffix?>"><?=$welcome_suffix?></span><?php if($welcome_greeting): ?><span data-i18n="<?=$welcome_greeting?>"><?=$welcome_greeting?></span><?php endif; ?>
-              </h5>
-              <p class="mb-4" data-i18n-today data-date="<?=$today?>" data-ja="今日は{date}です。" data-vi="Hôm nay là {date}."><?=$today_message?></p>
-              <?php if($_SESSION['group'] != '6' && $_SESSION['group'] != '7'){ ?>
-              <button <?php if(isset($hash['timecard']['timecard_open']) && $hash['timecard']['timecard_open']!= ''){ echo 'disabled'; }?> class="me-2 btn btn-primary waves-effect waves-light" id="checkin" data-i18n="出社">出社</button>
-              <button <?php if(isset($hash['timecard']['timecard_close']) && $hash['timecard']['timecard_close'] != '') { echo 'disabled'; }?> class="btn btn-warning waves-effect waves-light" id="checkout" data-id="<?=$hash['timecard']['id']?>" data-open="<?=$hash['timecard']['timecard_open']?>" data-i18n="退社">退社</button>
-              <div id="timecard-result" class="mt-3">
-                <?php
-                  $tcOpen = isset($hash['timecard']['timecard_open']) ? trim((string)$hash['timecard']['timecard_open']) : '';
-                  $tcClose = isset($hash['timecard']['timecard_close']) ? trim((string)$hash['timecard']['timecard_close']) : '';
-                  $tcTime = isset($hash['timecard']['timecard_time']) ? trim((string)$hash['timecard']['timecard_time']) : '';
-                  $tcTimeover = isset($hash['timecard']['timecard_timeover']) ? trim((string)$hash['timecard']['timecard_timeover']) : '';
-                  $hasTcOpen = ($tcOpen !== '' && $tcOpen !== '00:00' && $tcOpen !== '00:00:00');
-                  $hasTcClose = ($tcClose !== '' && $tcClose !== '00:00' && $tcClose !== '00:00:00');
-                ?>
-                <?php if ($hasTcOpen || $hasTcClose) { ?>
-                  <p class="<?= $hasTcClose ? 'text-success' : 'text-info' ?> mb-0">
-                    <?php if ($hasTcOpen) { ?>
-                      <span data-i18n-timecard-stamp
-                        data-kind="open"
-                        data-time="<?= htmlspecialchars($tcOpen, ENT_QUOTES, 'UTF-8') ?>"
-                        data-ja="出社: {time}"
-                        data-vi="Check-in: {time}">出社: <?= htmlspecialchars($tcOpen, ENT_QUOTES, 'UTF-8') ?></span>
-                    <?php } ?>
-                    <?php if ($hasTcClose) { ?>
-                      <?php if ($hasTcOpen) { ?><span class="mx-3" aria-hidden="true"></span><?php } ?>
-                      <span data-i18n-timecard-stamp
-                        data-kind="close"
-                        data-time="<?= htmlspecialchars($tcClose, ENT_QUOTES, 'UTF-8') ?>"
-                        data-ja="退社: {time}"
-                        data-vi="Check-out: {time}">退社: <?= htmlspecialchars($tcClose, ENT_QUOTES, 'UTF-8') ?></span>
-                      <?php if ($tcTime !== '') { ?>
-                        <br><span data-i18n="お疲れ様でした！">お疲れ様でした！</span>
-                        <br><span data-i18n-timecard-time
-                          data-time="<?= htmlspecialchars($tcTime, ENT_QUOTES, 'UTF-8') ?>"
-                          data-ja="勤務時間は{time}です。"
-                          data-vi="Giờ làm việc: {time}">勤務時間は<?= htmlspecialchars($tcTime, ENT_QUOTES, 'UTF-8') ?>です。</span>
-                      <?php } ?>
-                      <?php if ($tcTimeover !== '' && $tcTimeover !== '0:00') { ?>
-                        <br><span data-i18n-timecard-time
-                          data-time="<?= htmlspecialchars($tcTimeover, ENT_QUOTES, 'UTF-8') ?>"
-                          data-ja="時間外は{time}です。"
-                          data-vi="Ngoài giờ: {time}">時間外は<?= htmlspecialchars($tcTimeover, ENT_QUOTES, 'UTF-8') ?>です。</span>
-                      <?php } ?>
-                    <?php } ?>
-                  </p>
-                <?php } ?>
-              </div>
-              <?php } ?>
-            </div>
-          </div>
-          <div class="col-5 text-center text-sm-left">
-            <!-- <div class="card-body pb-0 px-0 text-end" id="ai-image" data-bs-toggle="modal" data-bs-target="#modalAI">
-              <img src="<?=$root?>assets/img/illustrations/girl-with-laptop.png" height="140" alt="view sales" >
-              <div class="speech-bubble">
-                <div class="typing-text" data-i18n="AIチャットで何でも聞いてください！">
-                  AIチャットで何でも聞いてください！
-                </div>
-                <div class="bubble-arrow"></div>
-              </div>
-            </div> -->
-            <div class="card-body pb-0 px-0 text-end" id="ai-image">
-              <img src="<?=$root?>assets/img/illustrations/girl-with-laptop.png" height="140" alt="view sales" >
-              <div class="speech-bubble">
-                <div class="typing-text" data-i18n="GUISシステムへようこそ！">
-                  GUISシステムへようこそ！
-                </div>
-                <div class="bubble-arrow"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <?php if($_SESSION['group'] != '7'){ ?>
-  <div id="dashboardRequestsApp" v-cloak>
-    <div v-if="!dashboardReady" class="row g-6 mt-1">
-      <div class="col-12">
-        <div class="card">
-          <div class="card-body text-center text-muted py-5">
-            <span class="spinner-border spinner-border-sm me-2" role="status"></span><span data-i18n="読み込み中...">読み込み中...</span>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div v-else class="row g-6 mt-1">
-    <div v-if="recentRequests.length > 0" class="col-md-12" :class="{'col-lg-6 col-xl-6': canApprove}">
-      <div class="card h-100">
-        <div class="card-header d-flex justify-content-between align-items-center py-3">
-          <h5 class="card-title mb-0" data-i18n="最近の申請">最近の申請</h5>
-          <a class="btn btn-sm btn-primary" href="<?=$root?>form/index.php" data-i18n="もっと見る">もっと見る</a>
-        </div>
-        <div class="card-body pt-0">
-          <div v-if="recentLoading" class="text-center text-muted py-4">
-            <span class="spinner-border spinner-border-sm me-2" role="status"></span><span data-i18n="読み込み中...">読み込み中...</span>
-          </div>
-          <div v-else-if="recentRequests.length === 0" class="text-muted text-center py-4" data-i18n="まだ申請がありません。">まだ申請がありません。</div>
-          <div v-else class="table-responsive">
-            <table class="table table-bordered table-sm mb-0">
-              <thead>
-                <tr>
-                  <th data-i18n="申請種別">申請種別</th>
-                  <th class="text-nowrap" data-i18n="申請日">申請日</th>
-                  <th data-i18n="コメント">コメント</th>
-                  <th data-i18n="状態">状態</th>
-                  <th data-i18n="承認者">承認者</th>
-                  <th class="text-nowrap" data-i18n="操作">操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="req in recentRequests" :key="'recent-' + req.id">
-                  <td class="text-nowrap">{{ typeLabel(req.type) }}</td>
-                  <td class="text-nowrap">{{ formatDateTime(req.created_at) }}</td>
-                  <td class="text-nowrap">
-                    {{ Number(req.comment_count || 0) }}
-                    <span v-if="Number(req.comment_count || 0) > 0 && Number(req.unread_comment || 0) > 0" class="badge bg-danger ms-1" data-i18n="未読">未読</span>
-                  </td>
-                  <td>
-                    <span :class="['badge', statusBadgeClass(req.status)]">
-                      <i :class="statusIcon(req.status)" class="me-1"></i>{{ statusLabel(req.status) }}
-                    </span>
-                  </td>
-                  <td>{{ (req.status === 'approved' || req.status === 'completed') && req.approver_realname ? req.approver_realname : '-' }}</td>
-                  <td>
-                    <a :href="detailUrl(req.id)" class="btn btn-sm btn-outline-info" data-i18n="詳細">詳細</a>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div v-if="canApprove" class="col-md-12" :class="{'col-lg-6 col-xl-6': recentRequests.length > 0, 'col-lg-12 col-xl-12': recentRequests.length === 0 }">
-      <div class="card h-100">
-        <div class="card-header d-flex justify-content-between align-items-center py-3">
-          <div>
-            <h5 class="card-title mb-0"><span data-i18n="承認待ち">承認待ち</span> <span v-if="!pendingLoading" class="text-muted small mb-0 mt-1" v-html="pendingCountMessage"></span></h5>
-          </div>
-          <a class="btn btn-sm btn-primary flex-shrink-0" :href="formIndexPendingUrl" data-i18n="もっと見る">もっと見る</a>
-        </div>
-        <div class="card-body pt-0">
-          <div v-if="pendingLoading" class="text-center text-muted py-4">
-            <span class="spinner-border spinner-border-sm me-2" role="status"></span><span data-i18n="読み込み中...">読み込み中...</span>
-          </div>
-          <div v-else-if="pendingRequests.length === 0" class="text-muted text-center py-4" data-i18n="承認待ちの申請はありません。">承認待ちの申請はありません。</div>
-          <div v-else class="table-responsive">
-            <table class="table table-bordered table-sm mb-0">
-              <thead>
-                <tr>
-                  <th data-i18n="申請者">申請者</th>
-                  <th data-i18n="申請種別">申請種別</th>
-                  <th class="text-nowrap" data-i18n="申請日">申請日</th>
-                  <th data-i18n="状態">状態</th>
-                  <th class="text-nowrap" data-i18n="操作">操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="req in pendingRequests" :key="'pending-' + req.id">
-                  <td class="text-nowrap">{{ req.user_realname || req.user_id || '-' }}</td>
-                  <td class="text-nowrap">{{ typeLabel(req.type) }}</td>
-                  <td class="text-nowrap">{{ formatDateTime(req.created_at) }}</td>
-                  <td>
-                    <span :class="['badge', statusBadgeClass(req.status)]">
-                      <i :class="statusIcon(req.status)" class="me-1"></i>{{ statusLabel(req.status) }}
-                    </span>
-                  </td>
-                  <td>
-                    <a :href="detailUrl(req.id)" class="btn btn-sm btn-outline-info" data-i18n="詳細">詳細</a>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
-    </div>
-  </div>
-  <?php } ?>
-
-  <div class="row g-6 mt-1">
-    <div class="col-xl-6 col-md-12">
-      <div class="card h-100">
-        <div class="card-body pb-2 app-calendar-wrapper">
-          <div id="calendar"></div>
-        </div>
-      </div>
-    </div>
-    <div class="col-xl-6 col-md-12">
-      <div class="card h-100">
-        <div class="card-body pb-2 app-calendar-wrapper">
-          <div id="dayoff-calendar"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-  <?php if($_SESSION['group'] != '7' && $_SESSION['group'] != '6'){ ?>
-  <div class="row g-6 mt-1">
-    <div class="col-xl-12 col-md-12">
-      <div class="card h-100">
-        <div class="card-header d-flex justify-content-between">
-          <h5 class="card-title mb-0" data-i18n="お知らせ">お知らせ</h5>
-          <div class="d-flex justify-content-end">
-            <a class="btn btn-sm btn-primary" href="<?=$root?>forum/index.php" data-i18n="もっと見る">もっと見る</a>
-          </div>
-        </div>
-        <div class="card-body">
-          <table class="table table-bordered">
-            <?php
-            if (is_array($hash['forum']) && count($hash['forum']) > 0) {
-              foreach ($hash['forum'] as $row) {
-            ?>
-                <tr>
-                  <td class="w-20 fs-small text-nowrap px-0"><?=date('Y年m月d日 H:i', strtotime($row['forum_lastupdate']))?><br><span class="badge bg-label-info me-1"><?=$row['forum_name']?></span><?php 
-                  if(date('Y-m-d H:i:s', strtotime($row['created'])) > date('Y-m-d H:i:s', strtotime('-1 week'))){
-                    echo '<span class="badge bg-label-danger me-2">NEW</span>';
-                  }
-                  ?></td>
-                  <td><a href="/forum/view.php?id=<?=$row['id']?>"><?=$row['forum_title']?></a></td>
-               </tr>
-            <?php
-              }
-            }?>
-          </table>
-        </div>
-      </div>
-    </div>
-  </div>
-  <?php } ?>
- 
- <?php if($_SESSION['authority'] == 'administrator' || $_SESSION['authority'] == 'manager' || $is_soumu_user) { ?>
-  <div class="row g-6 mt-1">
-    <div class="col-md-12 col-lg-12 col-xl-12">
-      <div class="card">
-        <div class="card-header d-flex justify-content-between">
-          <h5 class="card-title mb-0" data-i18n="勤怠統計">勤怠統計</h5>
-          <div class="d-flex justify-content-end align-items-center gap-2">
-            <select class="form-select select2" id="timecard-statistic-select" data-placeholder="メンバーを選択">
-              <option value="">すべて</option>
-              <?php
-              foreach ($memberList as $member) {
-                echo '<option value="'.$member['id'].'">'.$member['name'].'</option>';
-              }
-              ?>
-            </select>
-            <?php if($_SESSION['authority'] == 'administrator' || $is_soumu_user) { ?>
-              <button class="btn btn-primary text-nowrap flex-shrink-0" id="generate-statistic" data-i18n="更新">更新</button>
+<div class="container-xxl flex-grow-1 container-p-y dash">
+  <div class="card dash-strip mb-4">
+    <div class="card-body">
+      <h5 class="dash-strip-greeting mb-0">
+        <span data-welcome-name="<?=htmlspecialchars($welcome_name, ENT_QUOTES, 'UTF-8')?>"
+          data-welcome-ruby="<?=htmlspecialchars($welcome_ruby, ENT_QUOTES, 'UTF-8')?>"><?=htmlspecialchars($welcome_name, ENT_QUOTES, 'UTF-8')?></span><span data-i18n="<?=$welcome_suffix?>"><?=$welcome_suffix?></span><?php if($welcome_greeting): ?><span data-i18n="<?=$welcome_greeting?>"><?=$welcome_greeting?></span><?php endif; ?>
+      </h5>
+      <span class="dash-strip-date" data-i18n-today data-date="<?=$today?>" data-ja="{date}" data-vi="{date}"><?=$today?></span>
+      <?php if($show_timecard){ ?>
+      <div id="timecard-result">
+        <?php
+          $tcOpen = isset($hash['timecard']['timecard_open']) ? trim((string)$hash['timecard']['timecard_open']) : '';
+          $tcClose = isset($hash['timecard']['timecard_close']) ? trim((string)$hash['timecard']['timecard_close']) : '';
+          $tcTime = isset($hash['timecard']['timecard_time']) ? trim((string)$hash['timecard']['timecard_time']) : '';
+          $tcTimeover = isset($hash['timecard']['timecard_timeover']) ? trim((string)$hash['timecard']['timecard_timeover']) : '';
+          $hasTcOpen = ($tcOpen !== '' && $tcOpen !== '00:00' && $tcOpen !== '00:00:00');
+          $hasTcClose = ($tcClose !== '' && $tcClose !== '00:00' && $tcClose !== '00:00:00');
+        ?>
+        <?php if ($hasTcOpen || $hasTcClose) { ?>
+          <p class="<?= $hasTcClose ? 'text-success' : 'text-info' ?> mb-0">
+            <?php if ($hasTcOpen) { ?>
+              <span data-i18n-timecard-stamp
+                data-kind="open"
+                data-time="<?= htmlspecialchars($tcOpen, ENT_QUOTES, 'UTF-8') ?>"
+                data-ja="出社: {time}"
+                data-vi="Check-in: {time}">出社: <?= htmlspecialchars($tcOpen, ENT_QUOTES, 'UTF-8') ?></span>
             <?php } ?>
-          </div>
+            <?php if ($hasTcClose) { ?>
+              <?php if ($hasTcOpen) { ?><span class="mx-3" aria-hidden="true"></span><?php } ?>
+              <span data-i18n-timecard-stamp
+                data-kind="close"
+                data-time="<?= htmlspecialchars($tcClose, ENT_QUOTES, 'UTF-8') ?>"
+                data-ja="退社: {time}"
+                data-vi="Check-out: {time}">退社: <?= htmlspecialchars($tcClose, ENT_QUOTES, 'UTF-8') ?></span>
+              <?php if ($tcTime !== '') { ?>
+                <br><span data-i18n="お疲れ様でした！">お疲れ様でした！</span>
+                <br><span data-i18n-timecard-time
+                  data-time="<?= htmlspecialchars($tcTime, ENT_QUOTES, 'UTF-8') ?>"
+                  data-ja="勤務時間は{time}です。"
+                  data-vi="Giờ làm việc: {time}">勤務時間は<?= htmlspecialchars($tcTime, ENT_QUOTES, 'UTF-8') ?>です。</span>
+              <?php } ?>
+              <?php if ($tcTimeover !== '' && $tcTimeover !== '0:00') { ?>
+                <br><span data-i18n-timecard-time
+                  data-time="<?= htmlspecialchars($tcTimeover, ENT_QUOTES, 'UTF-8') ?>"
+                  data-ja="時間外は{time}です。"
+                  data-vi="Ngoài giờ: {time}">時間外は<?= htmlspecialchars($tcTimeover, ENT_QUOTES, 'UTF-8') ?>です。</span>
+              <?php } ?>
+            <?php } ?>
+          </p>
+        <?php } ?>
+      </div>
+      <div class="dash-strip-actions">
+        <button <?php if($has_checked_in){ echo 'disabled'; }?> class="btn <?=$has_checked_in ? 'btn-outline-primary' : 'btn-primary'?>" id="checkin" data-i18n="出社">出社</button>
+        <button <?php if(!$has_checked_in || $has_checked_out){ echo 'disabled'; }?> class="btn <?=$has_checked_in ? 'btn-primary' : 'btn-outline-primary'?>" id="checkout" data-id="<?=$hash['timecard']['id'] ?? ''?>" data-open="<?=$hash['timecard']['timecard_open'] ?? ''?>" data-i18n="退社">退社</button>
+      </div>
+      <?php } ?>
+    </div>
+  </div>
+
+  <div id="dashboardApp" v-cloak>
+    <div class="dash-grid" :class="{ 'dash-grid-even': !hasSideColumn }">
+      <div class="dash-col">
+        <div v-if="tiles.length" class="dash-tiles" :style="{ '--dash-tile-count': Math.max(tiles.length, 3) }">
+          <button v-for="tile in tiles" :key="tile.key" type="button" class="card dash-tile" @click="scrollToCard(tile.target)">
+            <span class="dash-tile-icon" :class="tile.tone"><i :class="tile.icon" aria-hidden="true"></i></span>
+            <span class="dash-tile-text">
+              <span class="dash-tile-label">{{ t(tile.label) }}</span>
+              <span class="dash-tile-value" :class="{ 'text-danger': tile.danger }">{{ tile.value }}</span>
+            </span>
+          </button>
         </div>
-        <div class="card-body">
-          <p class="text-end mb-0"><small class="text-body-secondary" id="timecard-statistic-updated">Updated 1 month ago</small></p>
-          <div id="timecard-statistic"></div>
+
+        <section v-if="showWork" class="card" id="dash-tasks">
+          <div class="card-header">
+            <h5 class="card-title mb-0">{{ t('対応が必要なタスク') }}</h5>
+            <a v-if="work.data" :href="root + 'project/task_overview.php'">{{ t('すべて見る') }}</a>
+          </div>
+          <dash-state :state="work" :empty="!work.data || !work.data.tasks.items.length" :empty-text="t('担当しているタスクはありません')" :t="t" @retry="loadWork">
+            <table class="table dash-table">
+              <thead><tr><th>{{ t('タスク') }}</th><th>{{ t('案件名') }}</th><th>{{ t('期限') }}</th><th>{{ t('状態') }}</th></tr></thead>
+              <tbody>
+                <tr v-for="task in work.data.tasks.items" :key="task.id">
+                  <td><a :href="taskUrl(task.project_id, task.id)">{{ task.title }}</a></td>
+                  <td class="dash-sub" :title="task.project_name">{{ task.project_name }}</td>
+                  <td class="text-nowrap">{{ formatDate(task.due) }}</td>
+                  <td><span class="badge" :class="dueBadge(task).className">{{ dueBadge(task).text }}</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </dash-state>
+        </section>
+
+        <section v-if="showWork" class="card" id="dash-deadlines">
+          <div class="card-header">
+            <h5 class="card-title mb-0">{{ t('直近の納期') }} <small class="text-body-secondary">{{ t('7日以内') }}</small></h5>
+            <a v-if="work.data" :href="root + 'project/'">{{ t('案件一覧') }}</a>
+          </div>
+          <dash-state :state="work" :empty="!work.data || !work.data.deadlines.items.length" :empty-text="t('7日以内に納期がある担当案件はありません')" :t="t" @retry="loadWork">
+            <table class="table dash-table">
+              <thead><tr><th>{{ t('案件名') }}</th><th>{{ t('納期種別') }}</th><th>{{ t('納期') }}</th><th>{{ t('進捗') }}</th><th>{{ t('担当') }}</th></tr></thead>
+              <tbody>
+                <tr v-for="row in work.data.deadlines.items" :key="row.project_id">
+                  <td><a :href="projectUrl(row.project_id)" aria-describedby="dash-hover-card" @mouseenter="showProject(row, $event)" @mouseleave="hideProject" @focus="showProject(row, $event)" @blur="hideProject">{{ row.project_name }}</a></td>
+                  <td class="text-nowrap">{{ t(deadlineLabels[row.kind]) }}</td>
+                  <td class="text-nowrap">{{ formatDate(row.due) }} <span class="badge ms-1" :class="dueBadge(row).className">{{ dueBadge(row).text }}</span></td>
+                  <td>
+                    <span class="dash-progress">
+                      <span class="progress" role="progressbar" :aria-valuenow="row.progress" aria-valuemin="0" aria-valuemax="100" :aria-label="t('進捗')"><span class="progress-bar" :style="{ width: row.progress + '%' }"></span></span>{{ row.progress }}%
+                    </span>
+                  </td>
+                  <td><div v-if="row.managers.length" class="dash-avatars" v-avatars="{ users: row.managers, revision: translationRevision }"></div><template v-else>-</template></td>
+                </tr>
+              </tbody>
+            </table>
+          </dash-state>
+        </section>
+
+        <section v-if="work.data && work.data.department" class="card">
+          <div class="card-header"><h5 class="card-title mb-0">{{ t('部署の確認事項') }}</h5></div>
+          <div class="dash-issues">
+            <button v-for="type in issueTypes" :key="type" type="button" class="dash-issue" :disabled="!Number(work.data.department[type])" @click="openIssues(type)">
+              <span>{{ t(issueLabels[type]) }}</span>
+              <strong>{{ work.data.department[type] }}</strong>
+              <i class="fa fa-chevron-right" aria-hidden="true"></i>
+            </button>
+          </div>
+        </section>
+
+        <section v-if="showRecent" class="card" id="dash-recent">
+          <div class="card-header">
+            <h5 class="card-title mb-0">{{ t('最近の申請') }}</h5>
+            <a :href="root + 'form/index.php'">{{ t('もっと見る') }}</a>
+          </div>
+          <dash-state :state="recent" :empty="false" :t="t" @retry="loadRecent">
+            <ul class="dash-list">
+              <li v-for="req in recent.data.items" :key="req.id">
+                <a class="dash-grow" :href="requestUrl(req.id)">{{ t(requestLabels[req.type] || req.type) }}</a>
+                <span v-if="Number(req.unread_comment || 0) > 0" class="badge bg-danger">{{ t('未読') }}</span>
+                <span class="badge" :class="(requestStatuses[req.status] || requestStatuses.draft).className">{{ t((requestStatuses[req.status] || { label: req.status }).label) }}</span>
+                <span class="dash-meta">{{ formatDate(req.created_at) }}</span>
+              </li>
+            </ul>
+          </dash-state>
+        </section>
+
+        <div v-if="!showWork" class="dash-calendars">
+          <div data-dash-slot="dash-schedule"></div>
+          <div data-dash-slot="dash-dayoff"></div>
+        </div>
+
+        <div v-if="showStatistics" data-dash-slot="dash-statistics"></div>
+      </div>
+
+      <div v-if="hasSideColumn" class="dash-col">
+        <?php if($show_timecard){ ?>
+        <section class="card">
+          <div class="card-header">
+            <h5 class="card-title mb-0">{{ t('お知らせ') }}</h5>
+            <a href="<?=$root?>forum/index.php">{{ t('もっと見る') }}</a>
+          </div>
+          <div class="card-body" v-pre>
+            <ul class="dash-list">
+              <?php foreach ((is_array($hash['forum']) ? $hash['forum'] : array()) as $row) { ?>
+              <li>
+                <span class="dash-time"><?=date('m/d', strtotime($row['forum_lastupdate']))?></span>
+                <a class="dash-grow" href="<?=$root?>forum/view.php?id=<?=$row['id']?>"><?=$row['forum_title']?></a>
+                <?php if (strtotime($row['created']) > strtotime('-1 week')) { ?><span class="badge bg-primary">NEW</span><?php } ?>
+              </li>
+              <?php } ?>
+            </ul>
+          </div>
+        </section>
+        <?php } ?>
+
+        <section v-if="showPending" class="card" id="dash-pending">
+          <div class="card-header">
+            <h5 class="card-title mb-0">{{ t('承認待ち') }} <span v-if="pending.data && !pending.error" class="badge rounded-pill bg-danger ms-1">{{ pending.data.total }}</span></h5>
+            <a :href="pendingUrl">{{ t('もっと見る') }}</a>
+          </div>
+          <dash-state :state="pending" :empty="false" :t="t" @retry="loadPending">
+            <ul class="dash-list">
+              <li v-for="req in pending.data.items" :key="req.id"><a class="dash-grow" :href="requestUrl(req.id)">{{ t(requestLabels[req.type] || req.type) }}</a><span class="dash-meta">{{ req.user_realname || req.user_id }}<br>{{ formatDate(req.created_at) }}</span></li>
+            </ul>
+          </dash-state>
+        </section>
+
+        <div v-if="showWork" data-dash-slot="dash-schedule"></div>
+        <div v-if="showWork" data-dash-slot="dash-dayoff"></div>
+      </div>
+    </div>
+
+    <div v-show="hover.row" id="dash-hover-card" ref="hoverCard" class="dash-hover-card card" role="tooltip" :style="hover.style">
+      <template v-if="hover.row">
+        <strong class="dash-hover-title">{{ hover.row.project_name }}</strong>
+        <dl>
+          <template v-for="line in projectLines(hover.row)" :key="line.label">
+            <dt>{{ t(line.label) }}</dt>
+            <dd><span v-if="line.badge" class="badge" :class="line.badge">{{ line.text }}</span><template v-else>{{ line.text }}</template> <span v-if="line.delivered" class="badge bg-label-success">{{ t('納品済み') }}</span></dd>
+          </template>
+        </dl>
+      </template>
+    </div>
+
+    <div class="modal fade" ref="issueModal" tabindex="-1" aria-labelledby="dash-issue-title" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="dash-issue-title">{{ t(issueLabels[issues.type] || '') }} <small v-if="issues.data" class="text-body-secondary">({{ issues.data.total }})</small></h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" :aria-label="t('閉じる')"></button>
+          </div>
+          <div class="modal-body" v-scrollbar="{ suppressScrollX: true }">
+            <dash-state :state="issues" :empty="!issues.data || !issues.data.items.length" :empty-text="t('該当する項目はありません')" :t="t" @retry="loadIssues(issues.page)">
+              <table class="table dash-table">
+                <thead><tr><th>ID</th><th>{{ t('工事番号') }}</th><th v-if="issues.type === 'unassigned'">{{ t('タスク') }}</th><th>{{ t('案件名') }}</th><th>{{ t('部署') }}</th><th v-if="issues.type !== 'undated'">{{ t('期限') }}</th></tr></thead>
+                <tbody>
+                  <tr v-for="row in issues.data.items" :key="(row.task_id || '') + '-' + row.project_id">
+                    <td>{{ row.project_id }}</td>
+                    <td>{{ row.construction_number || '-' }}</td>
+                    <td v-if="issues.type === 'unassigned'"><a :href="taskUrl(row.project_id, row.task_id)">{{ row.task_title }}</a></td>
+                    <td><a :href="projectUrl(row.project_id)" aria-describedby="dash-hover-card" @mouseenter="showProject(row, $event)" @mouseleave="hideProject" @focus="showProject(row, $event)" @blur="hideProject">{{ row.project_name }}</a></td>
+                    <td>{{ row.department_name }}</td>
+                    <td v-if="issues.type !== 'undated'" class="text-nowrap"><span v-if="row.kind" class="badge bg-label-primary me-1">{{ t(deadlineLabels[row.kind]) }}</span>{{ formatDate(row.due) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </dash-state>
+          </div>
+          <div v-if="issuePages > 1" class="modal-footer justify-content-between">
+            <button type="button" class="btn btn-sm btn-outline-primary" :disabled="issues.loading || issues.page <= 1" @click="loadIssues(issues.page - 1)">{{ t('前へ') }}</button>
+            <span>{{ issues.page }} / {{ issuePages }}</span>
+            <button type="button" class="btn btn-sm btn-outline-primary" :disabled="issues.loading || issues.page >= issuePages" @click="loadIssues(issues.page + 1)">{{ t('次へ') }}</button>
+          </div>
         </div>
       </div>
     </div>
-    <!-- View sales -->
   </div>
+
+  <!-- dashboard.js moves these cards into their columns; they stay outside the Vue template because top.js owns their DOM -->
+  <section class="card mt-4" id="dash-schedule">
+    <div class="card-body app-calendar-wrapper"><div id="calendar"></div></div>
+  </section>
+  <section class="card mt-4" id="dash-dayoff">
+    <div class="card-body app-calendar-wrapper"><div id="dayoff-calendar"></div></div>
+  </section>
+  <?php if($show_statistics) { ?>
+  <section class="card mt-4" id="dash-statistics">
+    <div class="card-header d-flex justify-content-between">
+      <h5 class="card-title mb-0" data-i18n="勤怠統計">勤怠統計</h5>
+      <div class="d-flex justify-content-end align-items-center gap-2">
+        <select class="form-select select2" id="timecard-statistic-select" data-placeholder="メンバーを選択">
+          <option value="">すべて</option>
+          <?php
+          foreach ($memberList as $member) {
+            echo '<option value="'.$member['id'].'">'.$member['name'].'</option>';
+          }
+          ?>
+        </select>
+        <?php if($_SESSION['authority'] == 'administrator' || $is_soumu_user) { ?>
+          <button class="btn btn-primary text-nowrap flex-shrink-0" id="generate-statistic" data-i18n="更新">更新</button>
+        <?php } ?>
+      </div>
+    </div>
+    <div class="card-body">
+      <p class="text-end mb-0"><small class="text-body-secondary" id="timecard-statistic-updated">Updated 1 month ago</small></p>
+      <div id="timecard-statistic"></div>
+    </div>
+  </section>
 <?php } ?>
 
 <!-- Project Statistics Section -->
@@ -477,8 +483,13 @@ $view->footing();
 <script src="<?=ROOT?>assets/js/dayoff-events.js?v=<?=CACHE_VERSION?>"></script>
 <script src="<?=ROOT?>assets/js/top.js?v=<?=CACHE_VERSION?>"></script>
 <script>
-  window.DASHBOARD_FORM_ROOT = <?= json_encode($root . 'form/') ?>;
-  window.DASHBOARD_CAN_APPROVE = <?= $can_approve_requests ? 'true' : 'false' ?>;
-  window.DASHBOARD_IS_REQUEST_ADMIN = <?= $is_request_admin ? 'true' : 'false' ?>;
+  window.DASHBOARD = <?= json_encode(array(
+    'root' => $root,
+    'canApprove' => (string)$_SESSION['group'] !== '7' && $can_approve_requests,
+    'showRequests' => (string)$_SESSION['group'] !== '7',
+    'showWork' => $show_work,
+    'showStatistics' => $show_statistics,
+    'showNotices' => $show_timecard,
+  ), JSON_UNESCAPED_SLASHES) ?>;
 </script>
-<script src="<?=ROOT?>assets/js/dashboard-requests.js?v=<?=CACHE_VERSION?>"></script>
+<script src="<?=ROOT?>assets/js/dashboard.js?v=<?=CACHE_VERSION?>"></script>

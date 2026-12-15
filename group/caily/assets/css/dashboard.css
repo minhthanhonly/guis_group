@@ -1,0 +1,123 @@
+/* Home page (index.php). Colours come from the theme variables so dark mode follows. */
+/* Plain text is black (white in dark mode) instead of the theme's greys; links and status colours stay. */
+.dash { --dash-text: #000; --bs-body-color: var(--dash-text); --bs-secondary-color: var(--dash-text); --bs-heading-color: var(--dash-text); color: var(--dash-text); }
+[data-bs-theme="dark"] .dash { --dash-text: #fff; }
+.dash .card,
+.dash .table,
+.dash .table th,
+.dash .table td,
+.dash .modal-content,
+.dash .text-body-secondary,
+.dash .text-muted,
+.dash .bg-label-secondary,
+.dash .form-select,
+.dash .select2-selection__rendered,
+.dash .select2-selection__placeholder,
+.dash .fc,
+.dash .fc .fc-list-day-text,
+.dash .fc .fc-list-day-side-text,
+.dash .fc .fc-list-event td,
+.dash .apexcharts-legend-text { color: var(--dash-text) !important; }
+.dash .apexcharts-xaxis text,
+.dash .apexcharts-yaxis text { fill: var(--dash-text) !important; }
+.dash [v-cloak] { display: none; }
+.dash .card { border: 0; }
+
+/* Greeting and attendance strip */
+.dash-strip .card-body { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; padding-block: .875rem; }
+.dash-strip-greeting { font-weight: 600; }
+.dash-strip-date { color: var(--bs-secondary-color); }
+.dash-strip #timecard-result p { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.dash-strip #timecard-result br,
+.dash-strip #timecard-result .mx-3 { display: none; }
+.dash-strip-actions { display: flex; gap: .5rem; margin-inline-start: auto; }
+
+/* Number tiles */
+.dash-tiles { display: grid; grid-template-columns: repeat(var(--dash-tile-count, 4), minmax(0, 1fr)); gap: 1rem; }
+.dash-tile { flex-direction: row; align-items: center; gap: .75rem; padding: 1rem; color: inherit; text-align: start; transition: box-shadow .15s; }
+.dash-tile:hover { color: inherit; box-shadow: 0 .25rem 1rem rgba(var(--bs-primary-rgb), .2); }
+.dash-tile:focus-visible,
+.dash-issue:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
+.dash-tile-icon { display: grid; place-items: center; flex: none; inline-size: 3rem; block-size: 3rem; border-radius: .5rem; font-size: 1.25rem; }
+.dash-tile-text { display: flex; flex-direction: column; min-inline-size: 0; }
+.dash-tile-label { font-size: .875rem; }
+.dash-tile-value { color: var(--bs-heading-color); font-size: 1.625rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+
+/* Work queues on the left, coordination on the right */
+.dash-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.dash-grid-even { grid-template-columns: minmax(0, 1fr); }
+.dash-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.dash-col .card-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem .75rem; }
+.dash-col .card-header > a { flex: none; font-size: .875rem; }
+.dash-col .card-title { font-size: 1.0625rem; font-weight: 600; }
+.dash-col .card-body,
+.dash .modal-body { position: relative; }
+.dash-col .card-body { padding: 0 1.25rem 1rem; overflow-x: auto; }
+.dash-message { padding: 1rem 1.25rem 1.5rem; color: var(--bs-secondary-color); text-align: center; }
+
+.dash-table { margin: 0; }
+.dash-table > :not(caption) > * > * { padding: .625rem .5rem; }
+.dash-table th { white-space: nowrap; }
+.dash-table td { overflow-wrap: anywhere; }
+.dash-table td.dash-sub { max-inline-size: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-table tbody tr:last-child td { border-block-end: 0; }
+/* The theme caps modals in rem, and the root font shrinks on small windows; cap in px so the list gets the full width there */
+.dash .modal .modal-dialog { inline-size: calc(100% - 24px); max-inline-size: 960px; margin-inline: auto; }
+/* Fade only: Perfect Scrollbar measures wrong sizes while the theme scales the modal up */
+.dash .modal.fade .modal-dialog { transform: none !important; }
+.dash .modal-body { padding-inline: 1rem; }
+
+/* Project details on hover; above the modal (1090) */
+.dash-hover-card { position: fixed; z-index: 1100; inline-size: 26rem; max-inline-size: calc(100vw - 1rem); padding: .875rem 1rem; box-shadow: 0 .25rem 1.5rem rgba(0, 0, 0, .25); font-size: .8125rem; pointer-events: none; }
+.dash-hover-title { margin-block-end: .5rem; font-size: .9375rem; overflow-wrap: anywhere; }
+.dash-hover-card dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1rem; margin: 0; }
+.dash-hover-card dt { font-weight: 600; }
+.dash-hover-card dd { margin: 0; overflow-wrap: anywhere; }
+.dash-avatars { display: flex; flex-wrap: wrap; gap: .25rem; }
+.dash-progress { display: flex; align-items: center; gap: .5rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dash-progress .progress { inline-size: 5rem; block-size: .5rem; }
+
+.dash-issues { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0 1.25rem 1rem; }
+.dash-issue { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .25rem .75rem; padding: .75rem; border: 0; border-radius: .375rem; background: none; color: inherit; }
+.dash-issue:hover:not(:disabled) { background: rgba(var(--bs-primary-rgb), .08); }
+.dash-issue strong { color: var(--bs-primary); font-size: 1.375rem; font-variant-numeric: tabular-nums; }
+.dash-issue i { color: var(--bs-primary); font-size: .75rem; }
+.dash-issue:disabled strong { color: var(--bs-secondary-color); }
+.dash-issue:disabled i { visibility: hidden; }
+
+.dash-list { margin: 0; padding: 0; list-style: none; }
+.dash-list li { display: flex; align-items: center; gap: .75rem; padding-block: .5rem; border-block-end: 1px solid var(--bs-border-color); }
+.dash-list li:last-child { border-block-end: 0; }
+.dash-grow { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.dash-meta { flex: none; color: var(--bs-secondary-color); font-size: .8125rem; text-align: end; }
+.dash-time { flex: none; min-inline-size: 3rem; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Both calendars side by side when they are in the main column */
+.dash-calendars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+
+/* FullCalendar lists (top.js) in the narrow column, with the theme scrollbar */
+#dash-schedule .card-body,
+#dash-dayoff .card-body { padding-block-start: 1rem; }
+.dash .fc .fc-toolbar { flex-wrap: wrap; gap: .25rem; }
+/* Disabled means the list already starts today: nothing to go back to */
+.dash .fc .fc-prev-button:disabled { display: none; }
+.dash .fc .fc-toolbar-title { font-size: 1rem; font-weight: 600; }
+#dash-schedule #calendar .fc-scroller.ps,
+#dash-dayoff #dayoff-calendar .fc-scroller.ps { position: relative; overflow: hidden !important; }
+
+.dash .fc .fc-list-day.fc-day-today .fc-list-day-text::after { content: "今日"; display: inline-block; margin-inline-start: .5rem; padding: .25rem .5rem; border-radius: .25rem; background: var(--bs-primary); color: #fff; font-size: .75rem; font-weight: 600; line-height: 1; }
+
+@media (max-width: 1199.98px) {
+  .dash-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 767.98px) {
+  .dash-calendars { grid-template-columns: minmax(0, 1fr); }
+  .dash-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+  .dash-tile { gap: .75rem; padding: .75rem; }
+  .dash-tile-icon { inline-size: 2.25rem; block-size: 2.25rem; }
+  .dash-strip-actions { inline-size: 100%; margin: 0; }
+  .dash-strip-actions .btn { flex: 1; }
+  .dash-issues { grid-template-columns: minmax(0, 1fr); }
+  .dash-issue { justify-content: space-between; }
+  .dash-table { min-inline-size: 34rem; }
+}

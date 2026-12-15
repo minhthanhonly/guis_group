@@ -437,7 +437,7 @@ function doCheckout(button) {
         });
 }
 
-// 今週のスケジュール
+// 今後の予定・CAILY休暇・勤怠統計
 document.addEventListener('DOMContentLoaded', async function () {
     const direction = isRtl ? 'rtl' : 'ltr';
     const calendarEl = document.getElementById('calendar');
@@ -449,6 +449,29 @@ document.addEventListener('DOMContentLoaded', async function () {
         '個人': 'info',
         'その他': 'success'
     };
+
+    // Both lists show 7 days at a time, starting today; the past is not reachable.
+    const listFromToday = {
+        initialView: 'listFromToday',
+        views: { listFromToday: { type: 'list', duration: { days: 7 } } },
+        listDayFormat: { weekday: 'long' },
+        listDaySideFormat: { year: 'numeric', month: 'long', day: 'numeric' },
+        validRange: function (now) {
+            return { start: moment(now).startOf('day').toDate() };
+        }
+    };
+
+    /** Theme scrollbar for the event list of a calendar. */
+    function updateListScrollbar(el) {
+        const scroller = el.querySelector('.fc-list .fc-scroller, .fc-list-view .fc-scroller, .fc-scroller');
+        if (!scroller || typeof PerfectScrollbar === 'undefined') return;
+        if (el.listScrollbar && el.listScrollbar.element === scroller) {
+            el.listScrollbar.update();
+            return;
+        }
+        if (el.listScrollbar) el.listScrollbar.destroy();
+        el.listScrollbar = new PerfectScrollbar(scroller, { suppressScrollX: true });
+    }
 
     let currentStart = null;
 
@@ -483,34 +506,20 @@ document.addEventListener('DOMContentLoaded', async function () {
 
     let calendar = new Calendar(calendarEl, {
         locale: 'ja',
-        initialView: 'listWeek',
+        ...listFromToday,
+        eventsSet: function () { setTimeout(function () { updateListScrollbar(calendarEl); }, 0); },
         events: fetchEvents,
         plugins: [listPlugin],
         editable: false,
         dragScroll: true,
         dayMaxEvents: 4,
         defaultAllDay: true,
-       
-        firstDay: 1,
         headerToolbar: {
           start: 'title',
           end: 'prev,next, schedulePage'
         },
-        titleFormat: function(date) {
-          if (date.start && date.end) {
-            // listWeekやweek view
-            const start = moment(date.start).format('M月D日');
-            // FullCalendarのendは次の日の0時なので1日前にする
-            const end = moment(date.end).subtract(1, 'days').format('M月D日');
-            return `スケジュール: ${start} ～ ${end}`;
-          } else if (date.date) {
-            // day view
-            return moment(date.date).format('YYYY年M月D日');
-          } else if (date.start) {
-            // month view
-            return moment(date.start).format('YYYY年M月');
-          }
-          return '';
+        titleFormat: function () {
+            return '今後の予定';
         },
         customButtons: {
           schedulePage: {
@@ -530,7 +539,6 @@ document.addEventListener('DOMContentLoaded', async function () {
         },
         direction: direction,
         initialDate: new Date(),
-        showNonCurrentDates: false,
         //set height
         height: '400px',
         // navLinks: true, // can click day/week names to navigate views
@@ -541,7 +549,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         },
         
         eventDidMount: function(info) {
-            if ((info.view.type === 'listWeek' || info.view.type === 'listMonth') && info.event.allDay) {
+            if (info.event.allDay) {
                 const eventTitle = String(info.event.title || '');
                 let allDayLabel = '';
                 if (eventTitle.includes('午前休')) {
@@ -646,30 +654,19 @@ document.addEventListener('DOMContentLoaded', async function () {
 
         const dayoffCalendar = new Calendar(dayoffCalendarEl, {
             locale: 'ja',
-            initialView: 'listWeek',
+            ...listFromToday,
+            eventsSet: function () { setTimeout(function () { updateListScrollbar(dayoffCalendarEl); }, 0); },
             events: fetchDayoffEvents,
             plugins: [listPlugin],
             editable: false,
             dragScroll: true,
             dayMaxEvents: 4,
-            firstDay: 1,
             headerToolbar: {
                 start: 'title',
                 end: 'prev,next'
             },
-            titleFormat: function (date) {
-                if (date.start && date.end) {
-                    const start = moment(date.start).format('M月D日');
-                    const end = moment(date.end).subtract(1, 'days').format('M月D日');
-                    return 'CAILY休暇: ' + start + ' ～ ' + end;
-                }
-                if (date.date) {
-                    return 'CAILY休暇: ' + moment(date.date).format('YYYY年M月D日');
-                }
-                if (date.start) {
-                    return 'CAILY休暇: ' + moment(date.start).format('YYYY年M月');
-                }
-                return '';
+            titleFormat: function () {
+                return 'CAILY休暇';
             },
             allDayText: '全休',
             noEventsText: '休暇予定がありません',
@@ -681,7 +678,6 @@ document.addEventListener('DOMContentLoaded', async function () {
             },
             direction: direction,
             initialDate: new Date(),
-            showNonCurrentDates: false,
             height: '400px',
             eventClassNames: function ({ event: calendarEvent }) {
                 const calendarType = calendarEvent.extendedProps.calendar || '勤怠';
@@ -689,9 +685,6 @@ document.addEventListener('DOMContentLoaded', async function () {
                 return ['bg-label-' + colorName];
             },
             eventDidMount: function (info) {
-                if (info.view.type !== 'listWeek' && info.view.type !== 'listMonth') {
-                    return;
-                }
                 const timeEl = info.el.querySelector('.fc-list-event-time');
                 if (!timeEl) {
                     return;
