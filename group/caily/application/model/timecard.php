@@ -1012,7 +1012,7 @@ class Timecard extends ApplicationModel {
 		$duration = isset($_GET['duration']) ? $_GET['duration'] : '6';
 		$start = date('Y-m-d', strtotime('-' . $duration . ' month'));
 		$start = date('Y-m-d', strtotime(date('Y-m', strtotime($start)) . '-' . TIMECARD_START_DATE));
-		$userid = isset($_GET['userid']) && $_GET['userid'] != '' ? $_GET['userid'] : '';
+		$userid = is_string($_GET['userid'] ?? null) ? $this->quote($_GET['userid']) : '';
 		$query = sprintf("SELECT * FROM %sstatistic WHERE scope = '%s' AND time >= DATE('%s') AND time <= DATE('%s')", DB_PREFIX, $scope, $start, $time);
 		if($userid != ''){
 			$query .= " AND userid = '$userid'";
