@@ -10929,6 +10929,10 @@ class Project extends ApplicationModel {
      * Lấy thống kê dự án cho dashboard
      */
     function getDashboardStats() {
+        // Company-wide amounts: administrators only
+        if (($_SESSION['authority'] ?? '') !== 'administrator') {
+            return $this->forbiddenResponse();
+        }
         try {
             $user_id = $_SESSION['id'];
             $is_admin = $_SESSION['authority'] == 'administrator';
