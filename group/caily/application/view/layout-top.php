@@ -1439,7 +1439,16 @@
                 <i class="fa fa-stopwatch text-success"></i>
                 <span id="global-task-timer-label" class="global-task-timer-label" data-i18n="作業計測中">作業計測中</span>
                 </span>
-                <span id="global-task-timer-display" class="font-monospace">00:00:00</span>
+                <span class="global-task-timer-counters">
+                  <span class="global-task-timer-counter" data-timer-title="再開してからの時間" title="再開してからの時間">
+                    <span class="global-task-timer-counter-label" data-i18n="今回">今回</span>
+                    <span id="global-task-timer-session-display" class="font-monospace">00:00:00</span>
+                  </span>
+                  <span class="global-task-timer-counter global-task-timer-counter--total" data-timer-title="これまでの合計時間" title="これまでの合計時間">
+                    <span class="global-task-timer-counter-label" data-i18n="合計">合計</span>
+                    <span id="global-task-timer-display" class="font-monospace">00:00:00</span>
+                  </span>
+                </span>
               </span>
               <i class="fas fa-arrow-right"></i><a href="javascript:void(0);" id="global-task-timer-task-link" class="global-task-timer-task-link"></a>
               <button type="button" class="btn btn-sm btn-danger btn-icon rounded-circle global-task-timer-stop-btn" id="global-task-timer-stop-btn" title="作業時間を終了" aria-label="作業時間を終了">

@@ -113,6 +113,7 @@
         bindElements() {
             this.els.nav = document.getElementById('global-task-timer-nav');
             this.els.display = document.getElementById('global-task-timer-display');
+            this.els.sessionDisplay = document.getElementById('global-task-timer-session-display');
             this.els.taskLink = document.getElementById('global-task-timer-task-link');
             this.els.stopBtn = document.getElementById('global-task-timer-stop-btn');
             this.els.label = document.getElementById('global-task-timer-label');
@@ -260,10 +261,6 @@
             return hoursToSeconds(this.active.estimated_hours);
         },
 
-        getDisplaySeconds() {
-            return this.getBaseSeconds() + this.getElapsedSeconds();
-        },
-
         startTick() {
             this.stopTick();
             this.updateWidget();
@@ -303,9 +300,26 @@
             }
 
             this.els.nav.style.display = '';
-            if (this.els.display) {
-                this.els.display.textContent = formatElapsed(this.getDisplaySeconds());
+            // 今回 = 開始/再開してからの時間、合計 = 記録済み工数 + 今回
+            const sessionSeconds = this.getElapsedSeconds();
+            const baseSeconds = this.getBaseSeconds();
+            if (this.els.sessionDisplay) {
+                this.els.sessionDisplay.textContent = formatElapsed(sessionSeconds);
             }
+            if (this.els.display) {
+                this.els.display.textContent = formatElapsed(baseSeconds + sessionSeconds);
+            }
+            // 初回計測（記録済み工数なし）は今回と同じ値になるため、合計は表示しない
+            const totalRow = this.els.nav.querySelector('.global-task-timer-counter--total');
+            if (totalRow) {
+                totalRow.style.display = baseSeconds > 0 ? '' : 'none';
+            }
+            this.els.nav.querySelectorAll('[data-timer-title]').forEach((el) => {
+                el.title = t(el.dataset.timerTitle);
+            });
+            this.els.nav.querySelectorAll('.global-task-timer-counter-label').forEach((el) => {
+                el.textContent = t(el.dataset.i18n);
+            });
             if (this.els.taskLink) {
                 const title = this.active.task_title || t('タスク');
                 this.els.taskLink.textContent = title;
