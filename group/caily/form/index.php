@@ -66,7 +66,7 @@
         </div>
         <div class="col-md-3" v-if="canUseUserFilter">
           <label class="col-form-label col-form-label-sm d-block">&nbsp;</label>
-          <select class="form-select form-select-sm" v-model="userFilter" @change="onFilterChange">
+          <select class="form-select form-select-sm" v-model="userFilter" :disabled="filterMine" @change="onFilterChange">
             <option value="">ユーザー: すべて</option>
             <option v-for="u in userFilterOptions" :key="u.userid" :value="u.userid">
               {{ formatUserDisplayName(u) }}
@@ -100,13 +100,17 @@
               <input class="form-check-input" type="checkbox" id="showDraftsCheckbox" v-model="showDrafts" @change="onFilterChange">
               <label class="form-check-label" for="showDraftsCheckbox">下書きも表示</label>
             </div>
+            <div v-if="canUseUserFilter" class="form-check form-check-sm mb-0">
+              <input class="form-check-input" type="checkbox" id="filterMineCheckbox" v-model="filterMine" @change="onFilterMineChange">
+              <label class="form-check-label text-nowrap" for="filterMineCheckbox">自分の申請のみ</label>
+            </div>
             <div v-if="currentUserRole === 'administrator' || currentUserIsSoumu" class="form-check form-check-sm mb-0">
-              <input class="form-check-input" type="checkbox" id="filterAssignedApproverCheckbox" v-model="filterAssignedApprover" @change="onFilterChange">
+              <input class="form-check-input" type="checkbox" id="filterAssignedApproverCheckbox" v-model="filterAssignedApprover" @change="onFilterAssignedApproverChange">
               <label class="form-check-label text-nowrap" for="filterAssignedApproverCheckbox">承認者(指定)が自分</label>
             </div>
             <div class="form-check form-check-sm mb-0">
               <input class="form-check-input" type="checkbox" id="filterUnreadCommentCheckbox" v-model="unreadCommentOnly" @change="onFilterChange">
-              <label class="form-check-label text-nowrap" for="filterUnreadCommentCheckbox">コメント未読のみ</label>
+              <label class="form-check-label text-nowrap" for="filterUnreadCommentCheckbox">コメント未読のみ <span v-if="unreadCommentCounts[currentTab] > 0" class="badge rounded-pill bg-danger ms-1">{{ unreadCommentCounts[currentTab] }}</span></label>
             </div>
           </div>
         </div>
@@ -691,6 +695,7 @@ const app = createApp({
       statusFilter: '',
       userFilter: '',
       showDrafts: true,
+      filterMine: false,
       filterAssignedApprover: false,
       monthFilter: '', // YYYY-MM, period 21/(M-1)～20/M
       formMonthPicker: null, // flatpickr instance
@@ -1023,7 +1028,9 @@ const app = createApp({
         if (this.keyword && this.keyword.trim() !== '') {
           params.append('keyword', this.keyword.trim());
         }
-        if (this.canUseUserFilter && this.userFilter) {
+        if (this.filterMine) {
+          params.append('user_id', this.currentUserId);
+        } else if (this.canUseUserFilter && this.userFilter) {
           params.append('user_id', this.userFilter);
         }
         if (this.statusFilter) {
@@ -1136,6 +1143,18 @@ const app = createApp({
     onMonthChange() {
       this.page = 1;
       this.fetchRequests();
+    },
+    onFilterMineChange() {
+      // Replaces the user dropdown, which is disabled meanwhile; only one of 自分の申請 / 承認者が自分 at a time
+      if (this.filterMine) {
+        this.userFilter = '';
+        this.filterAssignedApprover = false;
+      }
+      this.onFilterChange();
+    },
+    onFilterAssignedApproverChange() {
+      if (this.filterAssignedApprover) this.filterMine = false;
+      this.onFilterChange();
     },
     onFilterChange() {
       this.page = 1;

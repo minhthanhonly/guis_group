@@ -832,8 +832,8 @@ class Request extends ApplicationModel {
             $chunkSize = 200;
             $maxScan = 3000;
             $scanned = 0;
-            $needCount = $offset + $perPage;
-            while (count($matched) < $needCount && $scanned < $maxScan) {
+            // Quét hết (tối đa maxScan) để total đúng, không dừng khi đủ một trang
+            while ($scanned < $maxScan) {
                 $chunk = $this->fetchAll(
                     "SELECT * FROM {$this->table} $whereSql $orderSql LIMIT {$chunkSize} OFFSET {$scanOffset}"
                 );
