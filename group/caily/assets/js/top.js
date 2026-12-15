@@ -783,6 +783,13 @@ document.addEventListener('DOMContentLoaded', async function () {
             const userid = memberListSelect.value === 'all' ? '' : memberListSelect.value;
             axios.get('/api/index.php?model=timecard&method=getStatistic&type=' + type + '&scope=' + scope + '&time=' + time + '&userid=' + userid)
                 .then(function (response) {
+                    if(response.data && Array.isArray(response.data.userids)) {
+                        // Offer only members who have hours to show
+                        const withData = new Set(response.data.userids);
+                        Array.from(memberListSelect.options).forEach(function(option) {
+                            if (option.value !== 'all' && !withData.has(option.value)) option.remove();
+                        });
+                    }
                     if(response.data && response.data.list) {
                         const data = response.data.list;
                         generateStatisticChart(data);

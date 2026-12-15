@@ -1005,6 +1005,33 @@ class Timecard extends ApplicationModel {
 		return $hash;
 	}
 
+	/**
+	 * 勤怠統計 is recalculated once a day, by whoever opens the home page (index.php) first that day
+	 * (about 0.2s). It returns no figures, so it needs no permission. On any problem the old figures
+	 * stay and the next visit tries again.
+	 */
+	function refreshStatisticDaily() {
+		$last = $this->fetchOne(sprintf("SELECT MAX(updated) AS updated FROM %sstatistic WHERE type = 'timecard_all' AND scope = 'monthly'", DB_PREFIX));
+		if (substr((string)($last['updated'] ?? ''), 0, 10) === date('Y-m-d')) {
+			return;
+		}
+		// Somebody else is already recalculating: show what is there.
+		$lock = $this->fetchOne("SELECT GET_LOCK('timecard_statistic', 0) AS locked");
+		if ((string)($lock['locked'] ?? '') !== '1') {
+			return;
+		}
+		try {
+			// generateStatistic() deletes the old rows first; nobody should see that state.
+			$this->query('START TRANSACTION');
+			$this->generateStatistic();
+			$this->query('COMMIT');
+		} catch (Throwable $e) {
+			$this->query('ROLLBACK');
+			error_log('refreshStatisticDaily: ' . $e->getMessage());
+		}
+		$this->query("SELECT RELEASE_LOCK('timecard_statistic')");
+	}
+
 	function getStatistic(){
 		$this->authorizeTimecardManageApi();
 		$scope = $this->quote($_GET['scope']);
@@ -1027,6 +1054,13 @@ class Timecard extends ApplicationModel {
 			$hash['status'] = 'success';
 			$hash['message_code'] = '完了しました。';
 			$hash['list'] = $data;
+			if($userid == ''){
+				// Members with any hours in this period (the value holds only times, e.g. "81:10")
+				$hash['userids'] = array_column($this->fetchAll(sprintf(
+					"SELECT DISTINCT userid FROM %sstatistic WHERE type = 'timecard_user' AND scope = '%s' AND time >= DATE('%s') AND time <= DATE('%s') AND value REGEXP '[1-9]'",
+					DB_PREFIX, $scope, $start, $time
+				)), 'userid');
+			}
 		} else{
 			$hash['status'] = 'error';
 			$hash['message_code'] = 'データが見つかりません。';

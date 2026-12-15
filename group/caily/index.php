@@ -71,6 +71,12 @@ require_once DIR_MODEL . 'dashboard.php';
 $dashboard_model = new Dashboard();
 $show_work = $dashboard_model->canViewWork();
 $dashboard_model->close();
+// 勤怠統計: the first visitor of the day brings it up to date
+require_once DIR_MODEL . 'timecard.php';
+$timecard_model = new Timecard();
+$timecard_model->connect();
+$timecard_model->refreshStatisticDaily();
+$timecard_model->close();
 // 備考だけ先に保存された行は timecard_open が空または 00:00（Timecard::checkin と同じ判定）
 $has_checked_in = !in_array(trim((string)($hash['timecard']['timecard_open'] ?? '')), array('', '00:00', '00:00:00'), true);
 $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?? '')), array('', '00:00', '00:00:00'), true);

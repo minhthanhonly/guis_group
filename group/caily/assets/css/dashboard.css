@@ -110,6 +110,9 @@
 .dash-weather-cloud { color: #8a94a6; }
 .dash-weather-rain { color: #3b8fd9; }
 
+/* Select2 measures this select while it only holds 「すべて」 */
+#dash-statistics .select2-container { inline-size: 220px !important; max-inline-size: 100%; }
+
 /* Both calendars side by side when they are in the main column */
 .dash-calendars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 
