@@ -91,7 +91,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
         <span data-welcome-name="<?=htmlspecialchars($welcome_name, ENT_QUOTES, 'UTF-8')?>"
           data-welcome-ruby="<?=htmlspecialchars($welcome_ruby, ENT_QUOTES, 'UTF-8')?>"><?=htmlspecialchars($welcome_name, ENT_QUOTES, 'UTF-8')?></span><span data-i18n="<?=$welcome_suffix?>"><?=$welcome_suffix?></span><?php if($welcome_greeting): ?><span data-i18n="<?=$welcome_greeting?>"><?=$welcome_greeting?></span><?php endif; ?>
       </h5>
-      <span class="dash-strip-date" data-i18n-today data-date="<?=$today?>" data-ja="{date}" data-vi="{date}"><?=$today?></span>
+      <span class="dash-strip-date" data-i18n-today data-date="<?=$today?>" data-ja="{date}" data-vi="<?=array('Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy')[$hash['weekday']] . date(', d/m/Y')?>"><?=$today?></span>
       <?php if($show_timecard){ ?>
       <div id="timecard-result">
         <?php

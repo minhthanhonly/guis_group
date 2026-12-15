@@ -1,3 +1,28 @@
+/** Translate a Japanese text of this page; anything without a translation is returned as is. */
+function translateTop(text) {
+    if (typeof text !== 'string' || typeof i18next === 'undefined' || !i18next.isInitialized) return text;
+    var options = { keySeparator: false, nsSeparator: false };
+    return i18next.exists(text, options) ? i18next.t(text, options) : text;
+}
+
+/** Resolves when the locale file is loaded (or after 3s: Japanese then). Changing language reloads the page. */
+function whenTopTranslated() {
+    return new Promise(function (resolve) {
+        if (typeof i18next === 'undefined' || i18next.isInitialized) return resolve();
+        i18next.on('initialized', resolve);
+        setTimeout(resolve, 3000);
+    });
+}
+
+/** "阿部 明佳　全休": translate the holiday name, or only the last word when it is a known one. */
+function translateScheduleTitle(event) {
+    var title = String(event.title || '');
+    if (event.extendedProps.type === 'holiday') return translateTop(title);
+    return title.replace(/(^|[\s　])(全休|午前休|午後休|出勤|休日勤務|外出|出張|健康診断)$/, function (match, space, word) {
+        return space + translateTop(word);
+    });
+}
+
 function applyTodayI18n() {
     var lang = (typeof i18next !== 'undefined' && i18next.language) ? i18next.language : 'ja';
     document.querySelectorAll('[data-i18n-today]').forEach(function(el) {
@@ -363,7 +388,7 @@ function doCheckin(button, checkout) {
     })
         .then(function (response) {
             if (response.status === 200 && response.data && response.data.status === 'success') {
-                handleSuccess(response.data.message_code);
+                handleSuccess(translateTop(response.data.message_code));
 
                 $(button).attr('disabled', true);
                 if(response.data.timecard_id) {
@@ -380,7 +405,7 @@ function doCheckin(button, checkout) {
                 // Server writes guis_plus/timecard/{userid}; keep client publish as backup
                 publishWebTimecardSync('checkin', response.data);
             } else {
-                handleErrors(response.data.message_code);
+                handleErrors(translateTop(response.data.message_code));
                 $(button).prop('disabled', false);
             }
             hideLoading(button);
@@ -410,7 +435,7 @@ function doCheckout(button) {
     })
         .then(function (response) {
             if (response.status === 200 && response.data && response.data.status === 'success') {
-                handleSuccess(response.data.message_code);
+                handleSuccess(translateTop(response.data.message_code));
                 $(button).attr('disabled', true);
                 $('#checkin').attr('disabled', true);
 
@@ -425,7 +450,7 @@ function doCheckout(button) {
                     id: id
                 }));
             } else {
-                handleErrors(response.data.message_code);
+                handleErrors(translateTop(response.data.message_code));
                 $(button).prop('disabled', false);
             }
             hideLoading(button);
@@ -439,6 +464,9 @@ function doCheckout(button) {
 
 // 今後の予定・CAILY休暇・勤怠統計
 document.addEventListener('DOMContentLoaded', async function () {
+    await whenTopTranslated();
+    const calendarLocale = typeof i18next !== 'undefined' && i18next.language === 'vi' ? 'vi' : 'ja';
+    document.documentElement.style.setProperty('--dash-today', JSON.stringify(translateTop('今日')));
     const direction = isRtl ? 'rtl' : 'ltr';
     const calendarEl = document.getElementById('calendar');
     // Calendar settings
@@ -505,7 +533,7 @@ document.addEventListener('DOMContentLoaded', async function () {
     }
 
     let calendar = new Calendar(calendarEl, {
-        locale: 'ja',
+        locale: calendarLocale,
         ...listFromToday,
         eventsSet: function () { setTimeout(function () { updateListScrollbar(calendarEl); }, 0); },
         events: fetchEvents,
@@ -519,18 +547,18 @@ document.addEventListener('DOMContentLoaded', async function () {
           end: 'prev,next, schedulePage'
         },
         titleFormat: function () {
-            return '今後の予定';
+            return translateTop('今後の予定');
         },
         customButtons: {
           schedulePage: {
-            text: 'もっと見る',
+            text: translateTop('もっと見る'),
             click: function() {
               window.location.href = '/schedule';
             }
           }
         },
-        allDayText: '終日',
-        noEventsText: '予定がありません',
+        allDayText: translateTop('終日'),
+        noEventsText: translateTop('予定がありません'),
         buttonText: {
           today: '今日',
           month: '月',
@@ -560,7 +588,7 @@ document.addEventListener('DOMContentLoaded', async function () {
                 if (allDayLabel) {
                     const timeEl = info.el.querySelector('.fc-list-event-time');
                     if (timeEl) {
-                        timeEl.textContent = allDayLabel;
+                        timeEl.textContent = translateTop(allDayLabel);
                     }
                 }
             }
@@ -605,12 +633,12 @@ document.addEventListener('DOMContentLoaded', async function () {
             if (String(arg.event.extendedProps.public_level) === '1') {
                 const badge = document.createElement('span');
                 badge.className = 'badge badge-pill bg-label-warning schedule-private-badge';
-                badge.textContent = '非公開';
+                badge.textContent = translateTop('非公開');
                 titleRow.appendChild(badge);
             }
 
             const titleEl = document.createElement('span');
-            titleEl.textContent = arg.event.title;
+            titleEl.textContent = translateScheduleTitle(arg.event);
             titleRow.appendChild(titleEl);
             contentEl.appendChild(titleRow);
 
@@ -653,7 +681,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         }
 
         const dayoffCalendar = new Calendar(dayoffCalendarEl, {
-            locale: 'ja',
+            locale: calendarLocale,
             ...listFromToday,
             eventsSet: function () { setTimeout(function () { updateListScrollbar(dayoffCalendarEl); }, 0); },
             events: fetchDayoffEvents,
@@ -666,10 +694,10 @@ document.addEventListener('DOMContentLoaded', async function () {
                 end: 'prev,next'
             },
             titleFormat: function () {
-                return 'CAILY休暇';
+                return translateTop('CAILY休暇');
             },
-            allDayText: '全休',
-            noEventsText: '休暇予定がありません',
+            allDayText: translateTop('全休'),
+            noEventsText: translateTop('休暇予定がありません'),
             buttonText: {
                 today: '今日',
                 month: '月',
@@ -690,7 +718,7 @@ document.addEventListener('DOMContentLoaded', async function () {
                     return;
                 }
                 if (info.event.allDay) {
-                    timeEl.textContent = '全休';
+                    timeEl.textContent = translateTop('全休');
                 } else {
                     const timeLabel = info.event.extendedProps.timeLabel;
                     if (timeLabel) {
@@ -716,7 +744,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         axios.get('/api/index.php?model=timecard&method=generateStatistic')
             .then(function (response) {
                 hideLoading(generateStatisticButton);
-                handleSuccess(response.data.message_code);
+                handleSuccess(translateTop(response.data.message_code));
                 $(generateStatisticButton).prop('disabled', false);
                 changeStatistic();
             })
@@ -756,7 +784,7 @@ document.addEventListener('DOMContentLoaded', async function () {
                 memberListSelect.innerHTML = '';
                 const option = document.createElement('option');
                 option.value = 'all'; // Select2 hides options with an empty value
-                option.textContent = 'すべて';
+                option.textContent = translateTop('すべて');
                 memberListSelect.appendChild(option);
                 memberList.forEach(member => {
                     const option = document.createElement('option');
@@ -801,7 +829,7 @@ document.addEventListener('DOMContentLoaded', async function () {
                     console.error('Error loading statistic:', error);
                     handleErrors(error);
                     if (statistic) {
-                        statistic.innerHTML = '<p class="text-danger text-center py-4">データの読み込みに失敗しました</p>';
+                        statistic.innerHTML = '<p class="text-danger text-center py-4">' + translateTop('データの読み込みに失敗しました') + '</p>';
                     }
                 });
         }
@@ -821,7 +849,7 @@ document.addEventListener('DOMContentLoaded', async function () {
                 barChart.updateSeries([]);
             }
             // Hiển thị message khi không có data
-            statistic.innerHTML = '<p class="text-muted text-center py-4">データがありません</p>';
+            statistic.innerHTML = '<p class="text-muted text-center py-4">' + translateTop('データがありません') + '</p>';
             return;
         }
         // create new chart
@@ -836,7 +864,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         // First, sort the list by time in ascending order
         const sortedList = data.sort((a, b) => new Date(a.time) - new Date(b.time));
         if (updated && sortedList.length > 0 && sortedList[0].updated) {
-            updated.innerHTML = '更新時間: ' + moment(sortedList[0].updated).format('YYYY-MM-DD HH:mm');
+            updated.innerHTML = translateTop('更新時間') + ': ' + moment(sortedList[0].updated).format('YYYY-MM-DD HH:mm');
         }
 
         // // Get unique keys from value objects (timecard_time, timecard_timeover)
@@ -859,7 +887,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         const categories = sortedList.map(item => item.name);
 
         const series = uniqueValueKeys.map(key => {
-            const label = catLabel[key] || key;
+            const label = translateTop(catLabel[key] || key);
             return {
                 name: label,
                 data: sortedList.map(item => {
@@ -991,7 +1019,7 @@ document.addEventListener('DOMContentLoaded', async function () {
                         content += '<div class="apexcharts-tooltip-series-group" style="display:flex;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid #e0e0e0;">' +
                                 '<span class="apexcharts-tooltip-marker" style="display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:50%;background-color:#777"></span>' +
                                 '<span class="apexcharts-tooltip-text" style="font-weight:bold;">' + 
-                                '合計: ' + total.toFixed(1) + 'h</span></div>';
+                                translateTop('合計') + ': ' + total.toFixed(1) + 'h</span></div>';
                         
                         return content;
                     }
@@ -1035,7 +1063,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         
         if (!series || series.length === 0) {
             console.warn('No series data to display');
-            statistic.innerHTML = '<p class="text-muted text-center py-4">データがありません</p>';
+            statistic.innerHTML = '<p class="text-muted text-center py-4">' + translateTop('データがありません') + '</p>';
             return;
         }
         
@@ -1048,7 +1076,7 @@ document.addEventListener('DOMContentLoaded', async function () {
             }
         } catch (error) {
             console.error('Error rendering chart:', error);
-            statistic.innerHTML = '<p class="text-danger text-center py-4">グラフの表示に失敗しました</p>';
+            statistic.innerHTML = '<p class="text-danger text-center py-4">' + translateTop('グラフの表示に失敗しました') + '</p>';
         }
     }
 

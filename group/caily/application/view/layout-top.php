@@ -1427,7 +1427,7 @@
 
           <div class="app-version-wrap">
             <span class="app-version">v<?=APP_VERSION?></span>
-            <a style="font-size: 0.5125rem;" href="<?=$root?>docs/hethong/" class="btn btn-sm btn-outline-primary p-1" title="操作ガイド">操作ガイド</a>
+            <a style="font-size: 0.5125rem;" href="<?=$root?>docs/hethong/" class="btn btn-sm btn-outline-primary p-1" data-i18n="操作ガイド" title="操作ガイド">操作ガイド</a>
             <a style="font-size: 0.5125rem;" href="<?=$root?>changelog/" class="btn btn-sm btn-outline-primary p-1" data-i18n="変更履歴" title="変更履歴">変更履歴</a>
           </div>
 
