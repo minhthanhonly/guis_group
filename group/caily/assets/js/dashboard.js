@@ -42,6 +42,9 @@
     waiting_invoice: { label: '請求待ち', className: 'bg-dark' }
   };
 
+  /** Colours of 受注形態, as on 案件一覧 (project-list.js). */
+  const ORDER_TYPE_CLASSES = { '修正': 'bg-warning', '新規': 'bg-primary', '新規修正': 'bg-success', '変更': 'bg-danger' };
+
   const WEATHER_KINDS = {
     clearsky: { label: '快晴', icon: 'fa fa-sun dash-weather-sun' },
     clearsky_night: { label: '快晴', icon: 'fa fa-moon dash-weather-moon' },
@@ -222,7 +225,7 @@
             const overdue = data ? Number(data.tasks.overdue) : 0;
             tiles.push(
               { key: 'tasks', label: '自分のタスク', icon: 'fa fa-tasks', tone: 'bg-label-primary', value: value(this.work, data && data.tasks.total), target: 'dash-tasks' },
-              { key: 'overdue', label: '期限超過タスク', icon: 'fa fa-exclamation-triangle', tone: overdue > 0 ? 'bg-label-danger' : 'bg-label-secondary', danger: overdue > 0, value: value(this.work, data && data.tasks.overdue), target: 'dash-tasks' },
+              { key: 'overdue', label: '期限超過タスク', icon: 'fa fa-exclamation-triangle', tone: 'bg-label-warning', danger: overdue > 0, value: value(this.work, data && data.tasks.overdue), target: 'dash-tasks' },
               { key: 'deadlines', label: '7日以内の納期案件', icon: 'fa fa-calendar-check', tone: 'bg-label-success', value: value(this.work, data && data.deadlines.total), target: 'dash-deadlines' }
             );
           }
@@ -375,6 +378,13 @@
         projectStatus(row) {
           const key = (row.detail || {}).status;
           return PROJECT_STATUSES[key] || { label: key || '-', className: 'bg-secondary' };
+        },
+        orderTypes(row) {
+          const types = String((row.detail || {}).project_order_type || '').split(',');
+          return types.map(function (type) { return type.trim(); }).filter(Boolean);
+        },
+        orderTypeClass(type) {
+          return ORDER_TYPE_CLASSES[type] || 'bg-info';
         },
         /** Filled-in lines of the hover card. */
         projectLines(row) {

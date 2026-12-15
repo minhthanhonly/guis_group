@@ -182,11 +182,13 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
             <a class="btn btn-sm btn-primary" v-if="work.data" :href="root + 'project/'">{{ t('案件一覧') }}</a>
           </div>
           <dash-state :state="work" :empty="!work.data || !work.data.deadlines.items.length" :empty-text="t('7日以内に納期がある担当案件はありません')" :t="t" @retry="loadWork">
+            <div class="dash-scroll" v-scrollbar tabindex="0" role="region" :aria-label="t('直近の納期')">
             <table class="table dash-table">
-              <thead><tr><th>{{ t('案件名') }}</th><th>{{ t('納期種別') }}</th><th>{{ t('納期') }}</th><th>{{ t('進捗') }}</th><th>{{ t('担当') }}</th></tr></thead>
+              <thead><tr><th>{{ t('案件名') }}</th><th>{{ t('受注形態') }}</th><th>{{ t('納期種別') }}</th><th>{{ t('納期') }}</th><th>{{ t('進捗') }}</th><th>{{ t('担当') }}</th></tr></thead>
               <tbody>
                 <tr v-for="row in work.data.deadlines.items" :key="row.project_id">
                   <td><a :href="projectUrl(row.project_id)" aria-describedby="dash-hover-card" @mouseenter="showProject(row, $event)" @mouseleave="hideProject" @focus="showProject(row, $event)" @blur="hideProject">{{ row.project_name }}</a></td>
+                  <td><span v-for="type in orderTypes(row)" :key="type" class="badge me-1" :class="orderTypeClass(type)">{{ t(type) }}</span><template v-if="!orderTypes(row).length">-</template></td>
                   <td class="text-nowrap">{{ t(deadlineLabels[row.kind]) }}</td>
                   <td class="text-nowrap">{{ formatDate(row.due) }} <span class="badge ms-1" :class="dueBadge(row).className">{{ dueBadge(row).text }}</span></td>
                   <td>
@@ -198,6 +200,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
                 </tr>
               </tbody>
             </table>
+            </div>
           </dash-state>
         </section>
 
@@ -206,7 +209,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
           <div class="dash-issues">
             <button v-for="type in visibleIssueTypes" :key="type" type="button" class="dash-issue" :disabled="!Number(work.data.department[type])" @click="openIssues(type)">
               <span>{{ t(issueLabels[type]) }}</span>
-              <strong>{{ work.data.department[type] }}</strong>
+              <strong :class="{ 'text-danger': type === 'overdue' && Number(work.data.department[type]) > 0 }">{{ work.data.department[type] }}</strong>
               <i class="fa fa-chevron-right" aria-hidden="true"></i>
             </button>
           </div>
@@ -341,13 +344,14 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
           <div class="modal-body" v-scrollbar="{ suppressScrollX: true }">
             <dash-state :state="issues" :empty="!issues.data || !issues.data.items.length" :empty-text="t('該当する項目はありません')" :t="t" @retry="loadIssues(issues.page)">
               <table class="table dash-table">
-                <thead><tr><th>ID</th><th>{{ t('工事番号') }}</th><th v-if="issues.type === 'unassigned'">{{ t('タスク') }}</th><th>{{ t('案件名') }}</th><th>{{ t('部署') }}</th><th v-if="issues.type === 'unquoted' || issues.type === 'uninvoiced'">{{ t('ステータス') }}</th><th v-if="issues.type !== 'undated'">{{ t(issueDateLabels[issues.type] || '期限') }}</th></tr></thead>
+                <thead><tr><th>ID</th><th>{{ t('工事番号') }}</th><th v-if="issues.type === 'unassigned'">{{ t('タスク') }}</th><th>{{ t('案件名') }}</th><th>{{ t('受注形態') }}</th><th>{{ t('部署') }}</th><th v-if="issues.type === 'unquoted' || issues.type === 'uninvoiced'">{{ t('ステータス') }}</th><th v-if="issues.type !== 'undated'">{{ t(issueDateLabels[issues.type] || '期限') }}</th></tr></thead>
                 <tbody>
                   <tr v-for="row in issues.data.items" :key="(row.task_id || '') + '-' + row.project_id">
                     <td>{{ row.project_id }}</td>
                     <td>{{ row.construction_number || '-' }}</td>
                     <td v-if="issues.type === 'unassigned'"><a :href="taskUrl(row.project_id, row.task_id)">{{ row.task_title }}</a></td>
                     <td><a :href="projectUrl(row.project_id)" aria-describedby="dash-hover-card" @mouseenter="showProject(row, $event)" @mouseleave="hideProject" @focus="showProject(row, $event)" @blur="hideProject">{{ row.project_name }}</a></td>
+                    <td><span v-for="type in orderTypes(row)" :key="type" class="badge me-1" :class="orderTypeClass(type)">{{ t(type) }}</span><template v-if="!orderTypes(row).length">-</template></td>
                     <td>{{ row.department_name }}</td>
                     <td v-if="issues.type === 'unquoted' || issues.type === 'uninvoiced'"><span class="badge" :class="projectStatus(row).className">{{ t(projectStatus(row).label) }}</span></td>
                     <td v-if="issues.type !== 'undated'" class="text-nowrap"><span v-if="row.kind" class="badge bg-label-primary me-1">{{ t(deadlineLabels[row.kind]) }}</span>{{ formatDate(row.due) }}</td>

@@ -30,7 +30,9 @@
 .dash-strip #timecard-result p { display: flex; flex-wrap: wrap; gap: 0 1rem; }
 .dash-strip #timecard-result br,
 .dash-strip #timecard-result .mx-3 { display: none; }
-.dash-strip-actions { display: flex; gap: .5rem; margin-inline-start: auto; }
+.dash-strip-actions { display: flex; gap: .5rem; }
+/* After the buttons, so they do not move when the punch times appear */
+.dash-strip #timecard-result { order: 1; }
 
 /* Number tiles */
 .dash-tiles { display: grid; grid-template-columns: repeat(var(--dash-tile-count, 4), minmax(0, 1fr)); gap: 1rem; }
@@ -61,7 +63,7 @@
 .dash-table td.dash-sub { max-inline-size: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dash-table tbody tr:last-child td { border-block-end: 0; }
 /* The theme caps modals in rem, and the root font shrinks on small windows; cap in px so the list gets the full width there */
-.dash .modal .modal-dialog { inline-size: calc(100% - 24px); max-inline-size: 960px; margin-inline: auto; }
+.dash .modal .modal-dialog { inline-size: calc(100% - 24px); max-inline-size: 1320px; margin-inline: auto; }
 /* Fade only: Perfect Scrollbar measures wrong sizes while the theme scales the modal up */
 .dash .modal.fade .modal-dialog { transform: none !important; }
 .dash .modal-body { padding-inline: 1rem; }
@@ -73,6 +75,9 @@
 .dash-hover-card dt { font-weight: 600; }
 .dash-hover-card dd { margin: 0; overflow-wrap: anywhere; }
 .dash-avatars { display: flex; flex-wrap: wrap; gap: .25rem; }
+/* About eight rows, then the list scrolls under its header */
+.dash-scroll { position: relative; max-block-size: 28rem; overflow: auto; padding-inline-end: .75rem; }
+.dash-scroll thead th { position: sticky; inset-block-start: 0; z-index: 1; background: var(--bs-paper-bg, var(--bs-card-bg)); }
 .dash-progress { display: flex; align-items: center; gap: .5rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dash-progress .progress { inline-size: 5rem; block-size: .5rem; }
 

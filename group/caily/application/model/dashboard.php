@@ -280,12 +280,9 @@ class Dashboard extends ApplicationModel {
             . ' AND EXISTS (SELECT 1 FROM ' . DB_PREFIX . 'project_members pm WHERE pm.project_id = p.id'
             . ' AND pm.user_id = ' . intval($_SESSION['id']) . " AND pm.role IN ('member', 'manager'))"
             . " AND $deadline BETWEEN '" . $this->now . "' AND '" . $limit . "'";
-        $count = $this->fetchOne('SELECT COUNT(*) AS c ' . $from);
-        $items = $this->fetchLimit(
+        $items = $this->fetchAll(
             'SELECT p.id AS project_id, p.name AS project_name, COALESCE(p.progress, 0) AS progress, ' . $deadline . ' AS due, '
-            . $this->deadlineKindSql() . ' AS kind ' . $from . ' ORDER BY ' . $deadline . ', p.id',
-            0,
-            self::ROWS
+            . $this->deadlineKindSql() . ' AS kind ' . $from . ' ORDER BY ' . $deadline . ', p.id'
         );
         foreach ($items as &$item) {
             $item['days_left'] = $this->daysLeft($item['due']);
@@ -293,7 +290,7 @@ class Dashboard extends ApplicationModel {
         unset($item);
         $this->attachMembers($items);
         $this->attachDetails($items);
-        return array('total' => intval($count['c'] ?? 0), 'items' => $items);
+        return array('total' => count($items), 'items' => $items);
     }
 
     /** managers: users for the avatars; members: names only. */
@@ -331,7 +328,7 @@ class Dashboard extends ApplicationModel {
         }
         $canViewAllDates = 'NOT (' . $this->deadlineRuleSql('caily_nouki') . ')';
         $rows = $this->fetchAll(sprintf(
-            "SELECT p.id, p.status, d.name AS department_name, pp.construction_number,
+            "SELECT p.id, p.status, p.project_order_type, d.name AS department_name, pp.construction_number,
                     COALESCE(NULLIF(TRIM(c.company_name), ''), pp.company_name) AS company_name,
                     COALESCE(NULLIF(TRIM(c.branch), ''), pp.branch_name) AS branch_name,
                     COALESCE(NULLIF(TRIM(c.name), ''), pp.contact_name) AS contact_name,
