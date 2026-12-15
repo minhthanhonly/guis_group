@@ -267,32 +267,27 @@ class NotificationPreferences {
         return array_values(array_unique(array_map('intval', array_column((array) $rows, 'department_id'))));
     }
 
-    /**
-     * Bell list for one user, filtered before LIMIT, plus unread counts that do not depend on the page.
-     * @param array $o limit (1-100), category (project|soumu), scope (own|other), unread, important,
-     *                 id (one notification), before_id (rows older than this id)
-     * @return array notifications, has_more, unread {total, project, soumu, important}
-     */
-    public static function listForUser($model, $userId, array $o = []) {
-        $limit = isset($o['limit']) ? intval($o['limit']) : 50;
-        $limit = max(1, min(100, $limit));
-        $ready = self::ensureSchema($model);
-        $uidEsc = $model->quote((string) $userId);
-        $soumuSql = "(COALESCE(n.event,'') LIKE 'form%' OR COALESCE(n.event,'') LIKE 'other%')";
+    /** Notifications of the 総務 tab; everything else is the 案件 tab. */
+    const SOUMU_SQL = "(COALESCE(n.event,'') LIKE 'form%' OR COALESCE(n.event,'') LIKE 'other%')";
 
-        $where = ["nu.user_id = '" . $uidEsc . "'"];
+    /** 自部署 ids for an SQL IN (...). '0' when there are none: NOT IN (NULL) would never match. */
+    private static function ownDepartmentList($model, $userId, $ready) {
+        $ids = $ready ? self::ownDepartmentIds($model, $userId) : [];
+        return empty($ids) ? '0' : implode(',', $ids);
+    }
+
+    /** WHERE conditions (nu, n) for one user and the tab / chips of the bell list. */
+    private static function filterConditions($model, $userId, array $o, $ready, $ownList) {
+        $where = ["nu.user_id = '" . $model->quote((string) $userId) . "'"];
         $category = isset($o['category']) ? (string) $o['category'] : '';
         if ($category === 'soumu') {
-            $where[] = $soumuSql;
+            $where[] = self::SOUMU_SQL;
         } elseif ($category === 'project') {
-            $where[] = "NOT " . $soumuSql;
+            $where[] = "NOT " . self::SOUMU_SQL;
         }
         if (!empty($o['unread'])) {
             $where[] = "nu.is_read = 0";
         }
-        // 自部署 = departments the user belongs to, not as ゲスト
-        $ownDepts = $ready ? self::ownDepartmentIds($model, $userId) : [];
-        $ownList = empty($ownDepts) ? 'NULL' : implode(',', $ownDepts);
         if ($ready) {
             $scope = isset($o['scope']) ? (string) $o['scope'] : '';
             if ($scope === 'other') {
@@ -304,6 +299,47 @@ class NotificationPreferences {
                 $where[] = "nu.is_important = 1";
             }
         }
+        return $where;
+    }
+
+    /**
+     * 既読にする: marks every unread notification of the open tab (and active chips) as read,
+     * not only the rows loaded in the browser.
+     * @param array $o category (project|soumu, required), scope, important,
+     *                 up_to_id = newest id the user has on screen; later ones stay unread
+     * @return array|null fresh unread counts, null when category / up_to_id is missing
+     */
+    public static function markAllRead($model, $userId, array $o) {
+        $category = isset($o['category']) ? (string) $o['category'] : '';
+        $upTo = isset($o['up_to_id']) ? intval($o['up_to_id']) : 0;
+        if (!in_array($category, ['project', 'soumu'], true) || $upTo <= 0) {
+            return null;
+        }
+        $ready = self::ensureSchema($model);
+        $where = self::filterConditions($model, $userId, $o, $ready, self::ownDepartmentList($model, $userId, $ready));
+        $where[] = "n.id <= " . $upTo;
+        $model->query(
+            "UPDATE notification_user nu JOIN notification n ON n.id = nu.notification_id
+             SET nu.is_read = 1, nu.read_at = NOW()
+             WHERE nu.is_read = 0 AND " . implode(' AND ', $where)
+        );
+        return self::listForUser($model, $userId, ['limit' => 1])['unread'];
+    }
+
+    /**
+     * Bell list for one user, filtered before LIMIT, plus unread counts that do not depend on the page.
+     * @param array $o limit (1-100), category (project|soumu), scope (own|other), unread, important,
+     *                 id (one notification), before_id (rows older than this id)
+     * @return array notifications, has_more, unread {total, project, soumu, important}
+     */
+    public static function listForUser($model, $userId, array $o = []) {
+        $limit = isset($o['limit']) ? intval($o['limit']) : 50;
+        $limit = max(1, min(100, $limit));
+        $ready = self::ensureSchema($model);
+        $uidEsc = $model->quote((string) $userId);
+        $soumuSql = self::SOUMU_SQL;
+        $ownList = self::ownDepartmentList($model, $userId, $ready);
+        $where = self::filterConditions($model, $userId, $o, $ready, $ownList);
         if (!empty($o['id'])) {
             $where[] = "n.id = " . intval($o['id']);
         }

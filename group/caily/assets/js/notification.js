@@ -725,22 +725,36 @@ class NotificationManager {
         return ok;
     }
 
-    // Đánh dấu đã đọc các thông báo đang hiển thị trong tab hiện tại
+    // Đánh dấu đã đọc toàn bộ thông báo của tab đang mở (theo bộ lọc đang bật)
     setupMarkAll() {
         const btn = document.querySelector('#mark_all');
         if (!btn) return;
         btn.addEventListener('click', async () => {
             const target = this.activeCategory();
-            const unread = (this.lists[target] || []).filter(n => Number(n.is_read) === 0);
-            if (unread.length === 0) return;
-            const ids = unread.map(n => n.id);
-            const ok = await this.postReadState('mark_read_multi', `user_id=${encodeURIComponent(this.userId)}&notification_ids=${encodeURIComponent(ids.join(','))}`);
-            if (!ok) return;
-            for (const n of unread) {
-                n.is_read = 1;
-                this.adjustUnread(n, -1);
+            const list = this.lists[target] || [];
+            if (list.length === 0 || btn.disabled) return;
+            // The server marks the whole tab (with the active chips), also rows not loaded here.
+            // up_to_id: one that arrived after this list was loaded stays unread.
+            const body = new URLSearchParams(this.listQuery(target));
+            body.delete('method');
+            body.delete('limit');
+            body.set('up_to_id', String(Math.max(...list.map(n => Number(n.id)))));
+            btn.disabled = true;
+            try {
+                const response = await fetch('/api/NotificationAPI.php?method=mark_all_read', { method: 'POST', body });
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.error || 'HTTP ' + response.status);
+                // Same objects as this.notifications; a reload meanwhile already has the new state
+                (this.lists[target] || []).forEach((n) => {
+                    if (Number(n.id) <= Number(body.get('up_to_id'))) n.is_read = 1;
+                });
+                this.applyUnreadFromServer(result);
+                this.renderNotificationList();
+            } catch (e) {
+                console.error('Failed to mark all as read', e);
+            } finally {
+                btn.disabled = false;
             }
-            this.renderNotificationList();
         });
     }
 

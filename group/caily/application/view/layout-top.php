@@ -683,7 +683,7 @@
                           <span class="badge bg-label-primary ms-2" id="notification_count"></span>
                         </h6>
                         <div class="d-flex align-items-center noti-header-actions">
-                          <button type="button" class="btn btn-sm btn-text-secondary noti-header-btn" id="mark_all" title="表示中の通知を既読にする" data-i18n-title="表示中の通知を既読にする"><i class="icon-base ti tabler-mail-opened icon-16px me-1"></i><span data-i18n="既読にする">既読にする</span></button>
+                          <button type="button" class="btn btn-sm btn-text-secondary noti-header-btn" id="mark_all" title="このタブの通知をすべて既読にする" data-i18n-title="このタブの通知をすべて既読にする"><i class="icon-base ti tabler-mail-opened icon-16px me-1"></i><span data-i18n="既読にする">既読にする</span></button>
                           <button type="button" class="btn btn-sm btn-text-secondary noti-header-btn" id="notification_settings_button" title="通知設定" data-i18n-title="通知設定"><i class="icon-base ti tabler-settings icon-16px me-1"></i><span data-i18n="設定">設定</span></button>
                         </div>
                       </div>

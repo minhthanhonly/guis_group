@@ -34,6 +34,8 @@ class NotificationAPI {
                 return $this->markReadMulti();
             case 'mark_unread':
                 return $this->markUnread();
+            case 'mark_all_read':
+                return $this->markAllRead();
             case 'get_settings':
                 return $this->getSettings();
             case 'save_settings':
@@ -131,6 +133,25 @@ class NotificationAPI {
             }
         }
         return NotificationPreferences::listForUser($this->notificationModel, $user_id, $options);
+    }
+
+    /** 既読にする: the whole open tab of the logged-in user (see NotificationPreferences::markAllRead). */
+    private function markAllRead() {
+        $user_id = $_SESSION['userid'] ?? '';
+        if ($user_id === '') {
+            return ['error' => 'Unauthorized'];
+        }
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            return ['error' => 'POST required'];
+        }
+        $options = [];
+        foreach (['category', 'scope', 'unread', 'important', 'up_to_id'] as $key) {
+            if (isset($_POST[$key])) {
+                $options[$key] = $_POST[$key];
+            }
+        }
+        $unread = NotificationPreferences::markAllRead($this->notificationModel, $user_id, $options);
+        return $unread === null ? ['error' => 'Invalid category or up_to_id'] : ['success' => true, 'unread' => $unread];
     }
 
     /** 通知設定 of the logged-in user. */

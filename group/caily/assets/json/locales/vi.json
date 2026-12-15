@@ -1305,7 +1305,7 @@
     "条件に合う通知はありません": "Không có thông báo phù hợp",
     "読み込み中…": "Đang tải…",
     "保存中…": "Đang lưu…",
-    "表示中の通知を既読にする": "Đánh dấu đã đọc các thông báo đang hiển thị",
+    "このタブの通知をすべて既読にする": "Đánh dấu đã đọc tất cả thông báo của tab này",
     "通知の絞り込み": "Lọc thông báo",
     "設定を読み込めませんでした": "Không tải được cài đặt",
     "保存しました（今後の通知に反映されます）": "Đã lưu (áp dụng cho các thông báo từ nay về sau)",

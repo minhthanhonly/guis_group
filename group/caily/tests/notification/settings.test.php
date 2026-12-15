@@ -299,4 +299,27 @@ if (empty($pair)) {
     check('no 建物: nothing sent', $before === $after);
 }
 
+// 既読にする: the whole open tab, not only the loaded page; newer ones and the other tab stay unread
+$ids = [];
+foreach (['project_status_changed', 'project_status_changed', 'form_comment', 'project_status_changed'] as $ev) {
+    $ids[] = (int) $service->create(['event' => $ev, 'title' => 't', 'message' => 'm', 'user_ids' => [$b], 'data' => []])['notification_id'];
+}
+$readOf = function ($id) use ($db, $b) {
+    return (int) ai_test_rows("SELECT is_read FROM notification_user WHERE notification_id = " . (int) $id . " AND user_id = '" . $db->quote($b) . "'")[0]['is_read'];
+};
+// Real unread rows of B must come back as they were
+$wasUnread = array_column(ai_test_rows("SELECT notification_id FROM notification_user WHERE user_id = '" . $db->quote($b) . "' AND is_read = 0 AND notification_id <= {$startId}"), 'notification_id');
+register_shutdown_function(function () use ($db, $b, $wasUnread) {
+    if ($wasUnread) {
+        $db->query("UPDATE notification_user SET is_read = 0, read_at = NULL WHERE user_id = '" . $db->quote($b) . "' AND notification_id IN (" . implode(',', array_map('intval', $wasUnread)) . ")");
+    }
+});
+check('既読: rejected without a tab', NotificationPreferences::markAllRead($db, $b, ['up_to_id' => $ids[3]]) === null && $readOf($ids[0]) === 0);
+NotificationPreferences::markAllRead($db, $b, ['category' => 'project', 'scope' => 'other', 'up_to_id' => $ids[3]]);
+check('既読: respects the active 他部署 chip', $readOf($ids[0]) === 0);
+$u = NotificationPreferences::markAllRead($db, $b, ['category' => 'project', 'up_to_id' => $ids[2]]);
+check('既読: every 案件 row up to the newest on screen', $readOf($ids[0]) === 1 && $readOf($ids[1]) === 1);
+check('既読: 総務 tab untouched', $readOf($ids[2]) === 0 && $u['soumu'] >= 1);
+check('既読: one that arrived later stays unread', $readOf($ids[3]) === 0 && $u['project'] === 1);
+
 finish();
