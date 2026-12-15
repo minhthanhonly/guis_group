@@ -4043,7 +4043,7 @@ class Project extends ApplicationModel {
             }
             $projectName = isset($data['name']) ? $data['name'] : ($old['name'] ?? '');
 
-            // Members/managers + team supervisors (or dept project_manager if no team)
+            // Members/managers + 管理担当 of the assigned teams
             $notifyRecipientIds = $this->getProjectInteractionNotifyUserids($id);
 
             if (isset($data['caily_nouki_status']) && $data['caily_nouki_status'] !== $old['caily_nouki_status'] && $data['caily_nouki_status'] == '納品済み') {
@@ -4076,6 +4076,32 @@ class Project extends ApplicationModel {
             $importantChanges = $this->collectImportantProjectFieldChanges($old, $data, $nullDatetimeFields);
             if (!empty($importantChanges)) {
                 $this->notifyProjectUpdated($id, $projectName, $importantChanges, $notifyRecipientIds);
+            }
+
+            // 完了 from the edit form: tell the linked projects of other departments (same as updateStatus)
+            $oldStatus = isset($old['status']) ? (string) $old['status'] : '';
+            if ($resultStatus === 'completed' && $oldStatus !== 'completed') {
+                $this->notifyLinkedProjectsCompleted($id, $projectName, $departmentId, $parentProjectId, $notifyRecipientIds);
+            }
+            // 納品済み / 日程変更 from the edit form: also tell the linked projects of other departments
+            $delivered = [];
+            foreach (['caily' => 'CAILY', 'guis' => 'GUIS'] as $key => $label) {
+                $field = $key . '_nouki_status';
+                if (isset($data[$field]) && $data[$field] === '納品済み' && ($old[$field] ?? '') !== '納品済み') {
+                    $delivered[] = $label;
+                }
+            }
+            if (!empty($delivered)) {
+                $this->notifyLinkedProjectsDelivered($id, $projectName, $departmentId, $parentProjectId, $delivered, $notifyRecipientIds);
+            }
+            $scheduleChanges = [];
+            foreach ($importantChanges as $change) {
+                if (in_array($change['field'], ['start_date', 'end_date', 'caily_nouki', 'guis_nouki'], true)) {
+                    $scheduleChanges[$change['field']] = in_array($change['field'], $nullDatetimeFields, true) ? '' : ($data[$change['field']] ?? '');
+                }
+            }
+            if (!empty($scheduleChanges)) {
+                $this->notifyLinkedProjectsScheduleChanged($id, $projectName, $departmentId, $parentProjectId, $scheduleChanges, $notifyRecipientIds);
             }
 
             return ['status' => 'success', 'message' => 'Project updated successfully', 'version' => $newProjectVersion];
@@ -5092,6 +5118,15 @@ class Project extends ApplicationModel {
                 $statusRecipients = $this->getProjectInteractionNotifyUserids($id);
                 $this->notifyProjectStatusChanged($project_number,$id, $name, $data['status'], $statusRecipients);
                 $this->logProjectAction($id, 'status_changed', 'ステータス変更', $old['status'], $status);
+                if ($status === 'completed') {
+                    $this->notifyLinkedProjectsCompleted(
+                        $id,
+                        $name !== '' ? $name : ($old['name'] ?? ''),
+                        intval($old['department_id'] ?? 0),
+                        intval($old['parent_project_id'] ?? 0),
+                        $statusRecipients
+                    );
+                }
             }
             if (!empty($data['energy_drawing_share_status'])) {
                 $shareLabel = $data['energy_drawing_share_status'] === 'shared' ? '共有する' : '共有しない';
@@ -5136,6 +5171,22 @@ class Project extends ApplicationModel {
         $result = $this->query_update_versioned($data, ['id' => $id]);
         if ($result) {
             $this->logProjectAction($id, 'date_updated', '日程変更', $old['start_date'].'~'.$old['end_date'], $start_date.'~'.$end_date);
+            // 日程変更 on the Gantt: tell the linked projects of other departments
+            $scheduleChanges = [];
+            foreach (['start_date' => $start_date, 'end_date' => $end_date] as $field => $value) {
+                if ($this->normalizeDatetimeForCompare($old[$field] ?? '') !== $this->normalizeDatetimeForCompare($value)) {
+                    $scheduleChanges[$field] = $value;
+                }
+            }
+            if (!empty($scheduleChanges)) {
+                $this->notifyLinkedProjectsScheduleChanged(
+                    $id,
+                    $old['name'] ?? '',
+                    intval($old['department_id'] ?? 0),
+                    intval($old['parent_project_id'] ?? 0),
+                    $scheduleChanges
+                );
+            }
             return ['status' => 'success', 'version' => $this->fetchRowVersion($id)];
         } else {
             return ['status' => 'error', 'error' => 'Update failed'];
@@ -8288,8 +8339,7 @@ class Project extends ApplicationModel {
   
     function sendProjectNotification($params = null) {
         try {
-            require_once('NotificationService.php');
-            $notiService = new NotificationService();
+            $notiService = $this->newNotificationService();
             
             // Validate required parameters
             if (!isset($params['event']) || !isset($params['title']) || !isset($params['message'])) {
@@ -8307,7 +8357,9 @@ class Project extends ApplicationModel {
                 'data' => [],
                 'url' => '',
                 'priority' => 'normal', // low, normal, high, urgent
-                'type' => 'project' // project, task, comment, mention, etc.
+                'type' => 'project', // project, task, comment, mention, etc.
+                // false = send only to user_ids / groups / departments (e.g. "you were added" goes to that person only)
+                'include_project_members' => true
             ];
             
             $params = array_merge($defaultParams, $params);
@@ -8333,7 +8385,7 @@ class Project extends ApplicationModel {
             }
             
             // 4. Project members (if project_id is provided)
-            if ($params['project_id'] > 0) {
+            if ($params['project_id'] > 0 && $params['include_project_members']) {
                 $projectMembers = $this->getProjectMemberIds($params['project_id']);
                 $targetUserIds = array_merge($targetUserIds, $projectMembers);
             }
@@ -8365,9 +8417,11 @@ class Project extends ApplicationModel {
                     'timestamp' => date('Y-m-d H:i:s')
                 ]),
                 'url' => $params['url'],
+                'project_id' => $params['project_id'] > 0 ? intval($params['project_id']) : null,
+                'task_id' => $params['task_id'] > 0 ? intval($params['task_id']) : null,
                 'user_ids' => array_values($targetUserIds)
             ];
-            
+
             // Send notification
             $result = $notiService->create($payload);
             
@@ -8466,8 +8520,9 @@ class Project extends ApplicationModel {
     /**
      * Recipients for project interaction notifications (create / status / 納品済み / …).
      * - Project members (member + manager)
-     * - Supervisors of assigned teams (projects.teams)
-     * - If no team assigned: department users with project_manager = 1
+     * - Supervisors (管理担当) of assigned teams (projects.teams), when the project has teams
+     * Department managers (project_manager = 1) are no longer added: they received every change of
+     * every project without a team, which flooded their bell.
      *
      * @param int $projectId
      * @param string[] $extraUserids Optional extra recipients (e.g. just-added members at create)
@@ -8492,11 +8547,6 @@ class Project extends ApplicationModel {
             $teamIds = $this->parseProjectTeamIds(isset($project['teams']) ? $project['teams'] : '');
             if (!empty($teamIds)) {
                 $userids = array_merge($userids, $this->getTeamSupervisorUserids($teamIds));
-            } else {
-                $departmentId = isset($project['department_id']) ? intval($project['department_id']) : 0;
-                if ($departmentId > 0) {
-                    $userids = array_merge($userids, $this->getDepartmentManagers($departmentId));
-                }
             }
         }
 
@@ -8504,41 +8554,10 @@ class Project extends ApplicationModel {
     }
     
     /**
-     * Get department managers user IDs
-     * @param int $departmentId Department ID
-     * @return array Array of user IDs
-     */
-    private function getDepartmentManagers($departmentId) {
-        try {
-            $query = sprintf(
-                "SELECT ud.userid 
-                 FROM " . DB_PREFIX . "user_department ud
-                 LEFT JOIN " . DB_PREFIX . "user u ON ud.userid = u.userid
-                 WHERE ud.department_id = %d 
-                 AND ud.project_manager = 1
-                 AND (u.is_suspend = 0 OR u.is_suspend IS NULL OR u.is_suspend = '')",
-                intval($departmentId)
-            );
-            
-            $managers = $this->fetchAll($query);
-            
-            if (!$managers) {
-                return [];
-            }
-            
-            return array_column($managers, 'userid');
-            
-        } catch (Exception $e) {
-            error_log('Error getting department managers: ' . $e->getMessage());
-            return [];
-        }
-    }
-    
-    /**
      * Hàm tiện ích để gửi thông báo khi tạo dự án mới
      */
     function notifyProjectCreated($projectId, $projectName, $userIds = null) {
-        // Members/managers + team supervisors (or dept project_manager if no team)
+        // Members/managers + 管理担当 of the assigned teams
         $allUserIds = $this->getProjectInteractionNotifyUserids($projectId, $userIds ?: []);
 
         $projectName = strlen($projectName) > 15 ? substr($projectName, 0, 15) . '...' : $projectName;
@@ -8839,6 +8858,190 @@ class Project extends ApplicationModel {
         return $key !== '' && isset($labels[$key]) ? $labels[$key] : $key;
     }
 
+    /** Notification sender (a separate method so tests can avoid Firebase). */
+    protected function newNotificationService() {
+        require_once('NotificationService.php');
+        return new NotificationService();
+    }
+
+    /**
+     * 他部署の紐づけ案件 notifications are sent to the sibling projects (same 建物 / parent_project_id) of these
+     * departments only (department name contains this text). '' = every other department.
+     */
+    const LINKED_TARGET_DEPT = '省エネ';
+
+    /** 完了 of a project → the linked projects of other departments. */
+    function notifyLinkedProjectsCompleted($projectId, $projectName, $departmentId, $parentProjectId, $excludeUserIds = []) {
+        return $this->notifyLinkedProjects('completed', $projectId, $projectName, $departmentId, $parentProjectId, $excludeUserIds);
+    }
+
+    /**
+     * 納期状況 → 納品済み → the linked projects of other departments.
+     * @param string[] $which 'CAILY' and/or 'GUIS'
+     */
+    function notifyLinkedProjectsDelivered($projectId, $projectName, $departmentId, $parentProjectId, array $which, $excludeUserIds = []) {
+        if (empty($which)) {
+            return false;
+        }
+        $labels = implode('・', array_map(function ($w) { return $w . '納期状況'; }, $which));
+        return $this->notifyLinkedProjects('delivered', $projectId, $projectName, $departmentId, $parentProjectId, $excludeUserIds, [
+            'ja' => '「' . $labels . '」が「納品済み」になりました',
+            'vi' => 'trạng thái giao hàng ' . implode(' / ', $which) . ' đã chuyển sang「Đã giao」',
+            'fields' => $which,
+        ]);
+    }
+
+    /**
+     * 開始日 / 終了日 / CAILY納期 / GUIS納期 changed → the linked projects of other departments.
+     * @param array $changes [field => new value] for start_date, end_date, caily_nouki, guis_nouki
+     */
+    function notifyLinkedProjectsScheduleChanged($projectId, $projectName, $departmentId, $parentProjectId, array $changes, $excludeUserIds = []) {
+        $labels = [
+            'start_date' => ['開始日', 'ngày bắt đầu'],
+            'end_date' => ['終了日', 'ngày kết thúc'],
+            'caily_nouki' => ['CAILY納期', 'kỳ hạn CAILY'],
+            'guis_nouki' => ['GUIS納期', 'kỳ hạn GUIS'],
+        ];
+        $partsJa = [];
+        $partsVi = [];
+        foreach ($changes as $field => $value) {
+            if (!isset($labels[$field])) {
+                continue;
+            }
+            $date = $this->formatLinkedNotifyDate($value);
+            $partsJa[] = $labels[$field][0] . '：' . ($date !== '' ? $date : '未設定');
+            $partsVi[] = $labels[$field][1] . ': ' . ($date !== '' ? $date : 'chưa đặt');
+        }
+        if (empty($partsJa)) {
+            return false;
+        }
+        return $this->notifyLinkedProjects('schedule', $projectId, $projectName, $departmentId, $parentProjectId, $excludeUserIds, [
+            'ja' => '日程が変更されました（' . implode('、', $partsJa) . '）',
+            'vi' => 'đã đổi lịch (' . implode(', ', $partsVi) . ')',
+            'fields' => array_keys($changes),
+        ]);
+    }
+
+    /** Y/m/d (with H:i when a time is set) for notification text; '' when empty. */
+    private function formatLinkedNotifyDate($value) {
+        $value = trim((string) $value);
+        if ($value === '' || strpos($value, '0000-00-00') === 0) {
+            return '';
+        }
+        $ts = strtotime($value);
+        if ($ts === false || $ts <= 0) {
+            return $value;
+        }
+        $time = date('H:i', $ts);
+        return date('Y/m/d', $ts) . ($time !== '00:00' && strlen($value) > 10 ? ' ' . $time : '');
+    }
+
+    /**
+     * Tells the people of the linked projects of other departments (same 建物, different department,
+     * department matching LINKED_TARGET_DEPT) about a change of this project, so it is not buried
+     * among ordinary updates.
+     * Recipients are the members/managers/supervisors of those sibling projects; people who already got
+     * the ordinary notification ($excludeUserIds) and the person who made the change are left out.
+     * @param string $kind completed | delivered | schedule
+     * @param array $detail ['ja' => ..., 'vi' => ..., 'fields' => [...]] (delivered / schedule)
+     */
+    private function notifyLinkedProjects($kind, $projectId, $projectName, $departmentId, $parentProjectId, $excludeUserIds = [], array $detail = []) {
+        $events = [
+            'completed' => ['project_linked_completed', '他部署の紐づけ案件が完了しました', 'Dự án liên kết của bộ phận khác đã hoàn thành'],
+            'delivered' => ['project_linked_delivered', '他部署の紐づけ案件が納品されました', 'Dự án liên kết của bộ phận khác đã giao hàng'],
+            'schedule' => ['project_linked_schedule_changed', '他部署の紐づけ案件の日程が変更されました', 'Dự án liên kết của bộ phận khác đã đổi lịch'],
+        ];
+        try {
+            if (!isset($events[$kind])) {
+                return false;
+            }
+            $projectId = intval($projectId);
+            $departmentId = intval($departmentId);
+            $parentProjectId = intval($parentProjectId);
+            if ($projectId <= 0 || $departmentId <= 0 || $parentProjectId <= 0) {
+                return false;
+            }
+            $deptFilter = '';
+            if (self::LINKED_TARGET_DEPT !== '') {
+                $deptFilter = " AND d.name LIKE '%" . $this->quote(self::LINKED_TARGET_DEPT) . "%'";
+            }
+            $siblings = $this->fetchAll(sprintf(
+                "SELECT p.id FROM %sprojects p
+                 INNER JOIN %sdepartments d ON d.id = p.department_id
+                 WHERE p.parent_project_id = %d AND p.id <> %d AND p.department_id <> %d
+                   AND p.status NOT IN ('cancelled', 'deleted')",
+                DB_PREFIX, DB_PREFIX, $parentProjectId, $projectId, $departmentId
+            ) . $deptFilter);
+            if (empty($siblings)) {
+                return false;
+            }
+
+            $recipients = [];
+            foreach ($siblings as $sibling) {
+                $recipients = array_merge($recipients, $this->getProjectInteractionNotifyUserids($sibling['id']));
+            }
+            $exclude = array_map('strval', (array) $excludeUserIds);
+            if (!empty($_SESSION['userid'])) {
+                $exclude[] = (string) $_SESSION['userid'];
+            }
+            $recipients = array_values(array_diff(array_unique(array_map('strval', $recipients)), $exclude));
+            if (empty($recipients)) {
+                return false;
+            }
+
+            $dept = $this->fetchOne(sprintf("SELECT name FROM %sdepartments WHERE id = %d", DB_PREFIX, $departmentId));
+            $deptName = $dept ? (string) $dept['name'] : '';
+            $building = $this->fetchOne(sprintf("SELECT project_name FROM %sparent_projects WHERE id = %d", DB_PREFIX, $parentProjectId));
+            $buildingName = $building ? trim((string) $building['project_name']) : '';
+            $shortName = mb_strlen((string) $projectName) > 20 ? mb_substr((string) $projectName, 0, 20) . '...' : (string) $projectName;
+            $deptJa = $deptName !== '' ? '【' . $deptName . '】' : '他部署';
+            $deptVi = $deptName !== '' ? $deptName : 'bộ phận khác';
+            $buildingJa = $buildingName !== '' ? '（建物：' . $buildingName . '）' : '';
+            $buildingVi = $buildingName !== '' ? ' (tòa nhà: ' . $buildingName . ')' : '';
+
+            [$event, $titleTailJa, $titleTailVi] = $events[$kind];
+            $titleJa = '#' . $projectId . ': ' . $titleTailJa;
+            $titleVi = '#' . $projectId . ': ' . $titleTailVi;
+            if ($kind === 'completed') {
+                $messageJa = sprintf('%sの案件「%s」が完了しました', $deptJa, $shortName) . $buildingJa;
+                $messageVi = sprintf('Dự án「%s」của %s đã hoàn thành', $shortName, $deptVi) . $buildingVi;
+            } else {
+                $messageJa = sprintf('%sの案件「%s」：%s', $deptJa, $shortName, $detail['ja'] ?? '') . $buildingJa;
+                $messageVi = sprintf('Dự án「%s」của %s: %s', $shortName, $deptVi, $detail['vi'] ?? '') . $buildingVi;
+            }
+
+            $result = $this->newNotificationService()->create([
+                'event' => $event,
+                'title' => $titleJa,
+                'message' => $messageJa,
+                'project_id' => $projectId,
+                'source_department_id' => $departmentId,
+                'user_ids' => $recipients,
+                'data' => [
+                    'project_id' => $projectId,
+                    'project_name' => $shortName,
+                    'parent_project_id' => $parentProjectId,
+                    'building_name' => $buildingName,
+                    'source_department_name' => $deptName,
+                    'action' => 'linked_' . $kind,
+                    'fields' => $detail['fields'] ?? [],
+                    'avatar' => $this->getUserImage(),
+                    'url' => "/project/detail.php?id=$projectId",
+                    'title_ja' => $titleJa,
+                    'message_ja' => $messageJa,
+                    'title_vi' => $titleVi,
+                    'message_vi' => $messageVi,
+                    'sender_id' => $_SESSION['userid'] ?? '',
+                ],
+            ]);
+            return !empty($result['success']);
+        } catch (Throwable $e) {
+            // Never let a notification problem break the change itself
+            error_log('notifyLinkedProjects(' . $kind . ') failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+
     /**
      * Hàm tiện ích để gửi thông báo khi thay đổi trạng thái dự án
      */
@@ -8926,6 +9129,7 @@ class Project extends ApplicationModel {
             'message' => $messageJa,
             'project_id' => $projectId,
             'user_ids' => $memberIds,
+            'include_project_members' => false,
             'data' => [
                 'project_name' => $projectName,
                 'avatar' => $this->getUserImage(),
@@ -8975,6 +9179,7 @@ class Project extends ApplicationModel {
             'event' => 'project_member_removed',
             'project_id' => $projectId,
             'user_ids' => $memberIds,
+            'include_project_members' => false,
             'title' => $titleJa,
             'message' => $messageJa,
             'data' => [

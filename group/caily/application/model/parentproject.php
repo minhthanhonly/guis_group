@@ -3346,11 +3346,16 @@ class ParentProject extends ApplicationModel {
             require_once('NotificationService.php');
             $notiService = new NotificationService();
             
+            $messageJa = sprintf('%sが建物「%s」を作成しました', $this->getUserRealname(), $projectName);
             $params = [
                 'event' => 'parent_project_created',
                 'title' => '新しい建物が作成されました',
-                'message' => sprintf('%sが建物「%s」を作成しました', $this->getUserRealname(), $projectName),
+                'message' => $messageJa,
                 'data' => [
+                    'title_ja' => '新しい建物が作成されました',
+                    'message_ja' => $messageJa,
+                    'title_vi' => 'Đã tạo tòa nhà mới',
+                    'message_vi' => sprintf('%s đã tạo tòa nhà「%s」', $this->getUserRealname(), $projectName),
                     'parent_project_id' => $parentProjectId,
                     'project_name' => $projectName,
                     'department_id' => $departmentId,

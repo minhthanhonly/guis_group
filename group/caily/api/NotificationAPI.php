@@ -2,6 +2,7 @@
 require_once '../application/loader.php';
 require_once '../application/library/firebase_helper.php';
 require_once '../application/model/notification.php';
+require_once '../application/model/NotificationPreferences.php';
 
 class NotificationAPI {
     private $firebase;
@@ -33,6 +34,10 @@ class NotificationAPI {
                 return $this->markReadMulti();
             case 'mark_unread':
                 return $this->markUnread();
+            case 'get_settings':
+                return $this->getSettings();
+            case 'save_settings':
+                return $this->saveSettings();
             default:
                 return ['error' => 'Invalid method'];
         }
@@ -82,43 +87,27 @@ class NotificationAPI {
         if (empty($event) || empty($user_ids)) {
             return ['error' => 'Missing event or user_ids'];
         }
-        // 1. Tạo notification
-        $notification_id = $this->notificationModel->query(
-            sprintf(
-                "INSERT INTO %s (event, title, message, data, project_id, task_id, request_id, created_at) VALUES ('%s', '%s', '%s', '%s', %s, %s, %s, NOW())",
-                $this->notificationModel->table,
-                $this->notificationModel->quote($event),
-                $this->notificationModel->quote($title),
-                $this->notificationModel->quote($message),
-                $this->notificationModel->quote(is_array($data) ? json_encode($data) : $data),
-                $project_id === null ? 'NULL' : intval($project_id),
-                $task_id === null ? 'NULL' : intval($task_id),
-                $request_id === null ? 'NULL' : intval($request_id)
-            )
-        );
-        $notification_id = $this->notificationModel->handler->insert_id;
-        // 2. Mapping user nhận
-        $values = [];
-        foreach ($user_ids as $uid) {
-            $uid = trim($uid);
-            if ($uid !== '') {
-                $values[] = sprintf("(%d, '%s', 0, NULL)", $notification_id, $this->notificationModel->quote($uid));
-            }
+        // Same path as the app (通知設定 filter, 重要 / 他部署 per recipient)
+        require_once DIR_MODEL . 'NotificationService.php';
+        $service = new NotificationService();
+        $input['user_ids'] = $user_ids;
+        $result = $service->create($input);
+        if (empty($result['notification_id'])) {
+            return $result;
         }
-        if (!empty($values)) {
-            $sql = "INSERT INTO notification_user (notification_id, user_id, is_read, read_at) VALUES " . implode(",", $values);
-            $this->notificationModel->query($sql);
-        }
-        // 3. Gửi event lên Firebase cho từng user
-        foreach ($user_ids as $uid) {
-            $eventData = [
+        // Keep the per-user channel event for clients that listen to it
+        $stored = $this->notificationModel->fetchAll(sprintf(
+            "SELECT user_id FROM notification_user WHERE notification_id = %d",
+            intval($result['notification_id'])
+        ));
+        foreach ($stored as $row) {
+            $this->firebase->sendToUser($row['user_id'], $event, [
                 'event' => $event,
-                'notification_id' => $notification_id,
-                'user_id' => $uid
-            ];
-            $this->firebase->sendToUser($uid, $event, $eventData);
+                'notification_id' => $result['notification_id'],
+                'user_id' => $row['user_id']
+            ]);
         }
-        return ['success' => true, 'notification_id' => $notification_id];
+        return ['success' => true, 'notification_id' => $result['notification_id']];
     }
     
     private function getNotifications() {
@@ -128,21 +117,55 @@ class NotificationAPI {
             $user_id = $_SESSION['userid'];
         }
 
-        $limit = isset($_GET['limit']) ? intval($_GET['limit']) : 50;
-
         if (empty($user_id)) {
             return ['error' => 'Missing user_id'];
         }
 
-        $sql = "SELECT n.*, nu.is_read, nu.read_at 
-                FROM notification_user nu 
-                JOIN notification n ON nu.notification_id = n.id 
-                WHERE nu.user_id = '" . $this->notificationModel->quote($user_id) . "' 
-                ORDER BY n.created_at DESC 
-                LIMIT $limit";
+        // Optional filters (the bell list sends them; old clients send none and get the old list)
+        $options = [
+            'limit' => isset($_GET['limit']) ? intval($_GET['limit']) : 50,
+        ];
+        foreach (['category', 'scope', 'unread', 'important', 'id', 'before_id'] as $key) {
+            if (isset($_GET[$key])) {
+                $options[$key] = $_GET[$key];
+            }
+        }
+        return NotificationPreferences::listForUser($this->notificationModel, $user_id, $options);
+    }
 
-        $list = $this->notificationModel->fetchAll($sql);
-        return ['notifications' => $list];
+    /** 通知設定 of the logged-in user. */
+    private function getSettings() {
+        $user_id = $_SESSION['userid'] ?? '';
+        if ($user_id === '') {
+            return ['error' => 'Unauthorized'];
+        }
+        if (!NotificationPreferences::ensureSchema($this->notificationModel)) {
+            return ['error' => 'Settings are not available'];
+        }
+        return ['success' => true, 'settings' => NotificationPreferences::getForUser($this->notificationModel, $user_id)];
+    }
+
+    /** Saves 通知設定 of the logged-in user. Body: settings = JSON [{group, enabled, important}, ...] */
+    private function saveSettings() {
+        $user_id = $_SESSION['userid'] ?? '';
+        if ($user_id === '') {
+            return ['error' => 'Unauthorized'];
+        }
+        if (!NotificationPreferences::ensureSchema($this->notificationModel)) {
+            return ['error' => 'Settings are not available'];
+        }
+        $raw = $_POST['settings'] ?? '';
+        if ($raw === '') {
+            $input = json_decode(file_get_contents('php://input'), true);
+            $items = is_array($input) && isset($input['settings']) ? $input['settings'] : null;
+        } else {
+            $items = json_decode($raw, true);
+        }
+        if (!is_array($items)) {
+            return ['error' => 'Invalid settings'];
+        }
+        $rows = NotificationPreferences::saveForUser($this->notificationModel, $user_id, $items);
+        return ['success' => true, 'settings' => $rows];
     }
 
     /**

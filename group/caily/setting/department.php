@@ -3,6 +3,15 @@ require_once('../application/loader.php');
 $view->heading('部署設定');
 
 ?>
+    <style>
+        /* Permission tables: keep labels on one line and scroll sideways on narrow screens */
+        .dept-perm-table { min-width: 760px; }
+        .dept-perm-table .form-check-label,
+        .dept-perm-table th { white-space: nowrap; }
+        .dept-perm-table td:first-child { min-width: 9rem; }
+        /* The floating buttons (z-index 9998) would cover the 保存 button of a full-screen modal */
+        body.modal-open #fab-bar { visibility: hidden; }
+    </style>
     <div id="app" v-cloak>
         <!-- <nav class="navbar navbar-expand-lg bg-dark mb-12">
             <div class="container-fluid">
@@ -84,7 +93,7 @@ $view->heading('部署設定');
 
         <!-- New/Edit Department Modal -->
         <div class="modal fade" id="departmentModal" tabindex="-1">
-            <div class="modal-dialog modal-xl">
+            <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down">
                 <div class="modal-content">
                     <div class="modal-header">
                         <h5 class="modal-title">{{ editingDepartment ? '部署編集' : '新規部署' }}</h5>
@@ -152,7 +161,7 @@ $view->heading('部署設定');
                             </div>
                             <div class="mb-3">
                                 <div class="table-responsive">
-                                    <table class="table table-sm">
+                                    <table class="table table-sm dept-perm-table">
                                         <thead>
                                             <tr>
                                                 <th>名前</th>
@@ -164,7 +173,13 @@ $view->heading('部署設定');
                                         </thead>
                                         <tbody>
                                             <tr v-for="(member, index) in selectedMembers" :key="index">
-                                                <td>{{ member.name }}</td>
+                                                <td>
+                                                    <div>{{ member.name }}</div>
+                                                    <div class="form-check form-check-inline mt-1" title="ゲストの部署は「自部署」に含まれません（通知の自部署／他部署の判定など）">
+                                                        <label class="form-check-label small text-nowrap"><input class="form-check-input" type="checkbox" v-model="member.is_guest">
+                                                        ゲスト</label>
+                                                    </div>
+                                                </td>
                                                 <td>
                                                     <div class="form-check form-check-inline">
                                                         <label class="form-check-label"><input class="form-check-input" type="checkbox" v-model="member.project_manager">
@@ -245,7 +260,7 @@ $view->heading('部署設定');
 
         <!-- View Members Modal -->
         <div class="modal fade" id="membersModal" tabindex="-1">
-            <div class="modal-dialog modal-xl">
+            <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down">
                 <div class="modal-content">
                     <div class="modal-header">
                         <h5 class="modal-title">部署メンバー</h5>
@@ -253,7 +268,7 @@ $view->heading('部署設定');
                     </div>
                     <div class="modal-body">
                         <div class="table-responsive">
-                            <table class="table">
+                            <table class="table dept-perm-table">
                                 <thead>
                                     <tr>
                                         <th>名前</th>
@@ -264,7 +279,10 @@ $view->heading('部署設定');
                                 </thead>
                                 <tbody>
                                     <tr v-for="member in selectedDepartmentMembers" :key="member.user_id">
-                                        <td>{{ member.user_name }}</td>
+                                        <td>
+                                            {{ member.user_name }}
+                                            <span v-if="member.is_guest == 1" class="badge bg-label-secondary ms-1">ゲスト</span>
+                                        </td>
                                         <td>
                                             <span v-if="member.project_manager == 1" class="badge bg-label-primary me-1">マネージャー</span>
                                             <span v-if="member.project_add == 1" class="badge bg-label-success me-1">追加</span>
@@ -403,6 +421,7 @@ $view->footing();
                             this.selectedMembers = departmentData.members.map(member => ({
                                 id: member.userid,
                                 name: member.user_name,
+                                is_guest: member.is_guest === '1' || member.is_guest === 1,
                                 project_manager: member.project_manager === '1',
                                 project_director_stat: member.project_director_stat === '1' || member.project_director === '1',
                                 project_director_view: member.project_director_view === '1' || member.project_director === '1',
@@ -458,6 +477,7 @@ $view->footing();
                     this.selectedMembers.push({
                         id: this.selectedUser.userid,
                         name: this.selectedUser.realname,
+                        is_guest: false,
                         project_manager: false,
                         project_director_stat: false,
                         project_director_view: false,
@@ -490,6 +510,7 @@ $view->footing();
 
                         // Add permissions for each member
                         this.selectedMembers.forEach(member => {
+                            departmentData[`is_guest[${member.id}]`] = member.is_guest ? 'true' : 'false';
                             departmentData[`project_manager[${member.id}]`] = member.project_manager ? 'true' : 'false';
                             departmentData[`project_director_stat[${member.id}]`] = member.project_director_stat ? 'true' : 'false';
                             departmentData[`project_director_view[${member.id}]`] = member.project_director_view ? 'true' : 'false';

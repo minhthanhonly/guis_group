@@ -15,6 +15,7 @@ class Department extends ApplicationModel {
         );
         $this->connect();
         $this->ensureProjectViewEndDateColumn();
+        $this->ensureGuestColumn();
         $this->ensureNoteLabelsColumn();
         $this->ensureDefaultTasksTable();
         $this->ensureProjectListColumnDefaultsTable();
@@ -42,6 +43,36 @@ class Department extends ApplicationModel {
             "ALTER TABLE `{$table}` ADD COLUMN `project_view_end_date` tinyint(1) NOT NULL DEFAULT 0 "
             . "COMMENT 'プロジェクト権限: 期限日閲覧' AFTER `project_comment`"
         );
+    }
+
+    /**
+     * ゲスト (is_guest): the user takes part in this department as a guest. It is not a permission;
+     * it only tells which departments are the user's own (自部署) — e.g. for the 通知 自部署 / 他部署 filter.
+     */
+    private function ensureGuestColumn() {
+        static $ensured = false;
+        if ($ensured) {
+            return;
+        }
+        $ensured = true;
+        $table = DB_PREFIX . 'user_department';
+        $row = $this->fetchOne(
+            "SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS "
+            . "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" . $this->quote($table) . "' "
+            . "AND COLUMN_NAME = 'is_guest'"
+        );
+        if (!empty($row['cnt'])) {
+            return;
+        }
+        $this->query(
+            "ALTER TABLE `{$table}` ADD COLUMN `is_guest` tinyint(1) NOT NULL DEFAULT 0 "
+            . "COMMENT 'ゲスト (1 = 自部署ではない)' AFTER `department_id`"
+        );
+    }
+
+    /** ゲスト flag of one member from the edit form (is_guest[userid] = 'true'). */
+    private function buildGuestFlagFromPost($userid) {
+        return (isset($_POST['is_guest'][$userid]) && $_POST['is_guest'][$userid] == 'true') ? 1 : 0;
     }
 
     /**
@@ -316,6 +347,7 @@ class Department extends ApplicationModel {
                     [
                         'department_id' => $department_id,
                         'userid' => $user_id,
+                        'is_guest' => $this->buildGuestFlagFromPost($user_id),
                     ],
                     $this->buildDepartmentPermissionFromPost($user_id)
                 );
@@ -353,6 +385,7 @@ class Department extends ApplicationModel {
                     [
                         'department_id' => $id,
                         'userid' => $user_id,
+                        'is_guest' => $this->buildGuestFlagFromPost($user_id),
                     ],
                     $this->buildDepartmentPermissionFromPost($user_id)
                 );
@@ -401,7 +434,7 @@ class Department extends ApplicationModel {
         // Get department members with their permissions
         if ($department) {
             $query = sprintf(
-                "SELECT ud.userid, u.realname as user_name,
+                "SELECT ud.userid, u.realname as user_name, ud.is_guest,
                 ud.project_manager, ud.project_director, ud.project_director_stat, ud.project_director_view, ud.project_director_edit,
                 ud.project_add, ud.project_edit, ud.project_delete, ud.project_comment, ud.project_view_end_date,
                 ud.task_view, ud.task_add, ud.task_edit, ud.task_delete

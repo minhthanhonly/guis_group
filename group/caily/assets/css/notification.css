@@ -1,0 +1,294 @@
+/* 通知 dropdown: filters, grouped list, 重要 highlight, 通知設定 panel */
+
+#notification_list {
+  right: 0;
+  width: min(420px, calc(100vw - 24px));
+  container: noti-menu / inline-size;
+}
+
+/* Header: the title gives way (ellipsis); the two labelled buttons never shrink or clip */
+#notification_list .dropdown-header {
+  gap: 0.5rem;
+}
+#notification_list #notification_header_title {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#notification_list #notification_header_title > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#notification_list #notification_count {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+#notification_list .noti-header-actions {
+  flex-shrink: 0;
+  gap: 0.25rem;
+}
+#notification_list .noti-header-btn {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  overflow: visible;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  color: var(--bs-heading-color);
+}
+/* Very narrow dropdown: icons only (the full text stays in the tooltip) */
+@container noti-menu (max-width: 360px) {
+  #notification_list .noti-header-btn > span { display: none; }
+  #notification_list .noti-header-btn > i { margin-right: 0 !important; }
+}
+
+/* Filter chips under the tabs */
+#notification_list .noti-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+#notification_list .noti-chip {
+  border: 1px solid var(--bs-border-color);
+  background: transparent;
+  color: var(--bs-body-color);
+  border-radius: 999px;
+  padding: 0.125rem 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1.4rem;
+  cursor: pointer;
+}
+#notification_list .noti-chip:hover {
+  border-color: var(--bs-primary);
+}
+#notification_list .noti-chip.active {
+  background: var(--bs-primary);
+  border-color: var(--bs-primary);
+  color: #fff;
+}
+#notification_list .noti-chip.noti-chip-important.active {
+  background: var(--bs-warning);
+  border-color: var(--bs-warning);
+}
+/* Unread count on a chip (hidden when 0) */
+#notification_list .noti-chip-count {
+  display: inline-block;
+  min-width: 1.1rem;
+  margin-left: 0.25rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  font-size: 0.625rem;
+  line-height: 1.05rem;
+  font-weight: 600;
+  text-align: center;
+  background: var(--bs-danger);
+  color: #fff;
+}
+#notification_list .noti-chip-count:empty {
+  display: none;
+}
+#notification_list .noti-chip.active .noti-chip-count {
+  background: #fff;
+  color: var(--bs-primary);
+}
+#notification_list .noti-chip.noti-chip-important.active .noti-chip-count {
+  color: var(--bs-warning);
+}
+#notification_list .noti-chip-sep {
+  width: 1px;
+  background: var(--bs-border-color);
+  margin: 0.125rem 0.125rem;
+}
+
+#notification_list .scrollable-container {
+  max-height: min(65vh, 560px);
+  overflow-y: auto;
+}
+
+/* Day group heading */
+#notification_list .noti-day {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.25rem 1rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--bs-body-color);
+  background: var(--bs-tertiary-bg, #f8f8f9);
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+/* One notification */
+#notification_list .noti-item {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+}
+#notification_list .noti-item:hover {
+  background: rgba(var(--bs-primary-rgb), 0.04);
+}
+#notification_list .noti-item.is-important {
+  background: rgba(var(--bs-warning-rgb), 0.1);
+  border-left-color: var(--bs-warning);
+}
+#notification_list .noti-item.is-important:hover {
+  background: rgba(var(--bs-warning-rgb), 0.16);
+}
+#notification_list .noti-icon {
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.125rem;
+}
+#notification_list .noti-body {
+  flex-grow: 1;
+  min-width: 0;
+}
+#notification_list .noti-title {
+  font-size: 0.8125rem;
+  margin-bottom: 0.125rem;
+  color: var(--bs-emphasis-color, #2f2b3d);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#notification_list .noti-item.is-unread .noti-title {
+  font-weight: 600;
+}
+/* 既読: same colours, only the title weight changes (dimming made the text hard to read) */
+#notification_list .noti-message {
+  font-size: 0.8125rem;
+  color: var(--bs-heading-color, #444050);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#notification_list .noti-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: 0.25rem;
+  font-size: 0.6875rem;
+  color: var(--bs-body-color);
+}
+#notification_list .noti-meta .badge {
+  font-size: 0.625rem;
+  padding: 0.2em 0.5em;
+}
+#notification_list .noti-read-toggle {
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+#notification_list .noti-read-toggle:hover {
+  background: rgba(var(--bs-primary-rgb), 0.08);
+}
+#notification_list .noti-read-toggle .noti-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--bs-primary);
+}
+#notification_list .noti-item:not(.is-unread) .noti-read-toggle .noti-dot {
+  background: transparent;
+  border: 1px solid var(--bs-border-color);
+}
+
+#notification_list .noti-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--bs-body-color);
+  font-size: 0.8125rem;
+}
+#notification_list .noti-more {
+  padding: 0.5rem;
+  text-align: center;
+}
+
+/* 通知設定 panel */
+#notification_settings_panel {
+  display: none;
+}
+#notification_list.is-settings #notification_settings_panel {
+  display: block;
+}
+#notification_list.is-settings .dropdown-notifications-list {
+  display: none;
+}
+#notification_settings_panel .noti-settings-table {
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+}
+#notification_settings_panel .noti-settings-row {
+  display: grid;
+  grid-template-columns: 1fr 4.5rem 4.5rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--bs-border-color);
+  font-size: 0.8125rem;
+}
+#notification_settings_panel .noti-settings-row.is-head {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--bs-body-color);
+  background: var(--bs-tertiary-bg, #f8f8f9);
+}
+#notification_settings_panel .noti-settings-row .form-switch {
+  display: flex;
+  justify-content: center;
+  padding-left: 0;
+  margin: 0;
+}
+#notification_settings_panel .noti-settings-row .form-switch .form-check-input {
+  margin-left: 0;
+  float: none;
+}
+#notification_settings_panel .noti-settings-row.is-off .noti-settings-label {
+  color: var(--bs-secondary-color);
+  text-decoration: line-through;
+}
+#notification_settings_panel .noti-settings-cat {
+  padding: 0.375rem 1rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--bs-primary);
+}
+
+/* < 768px the theme anchors navbar dropdowns to the whole navbar (left: 0.9rem, 92% wide).
+   With the fixed width above that pushed the panel to the left: keep it on the right, under the bell. */
+@media (max-width: 767.98px) {
+  #notification_list {
+    inset-inline-start: auto;
+    inset-inline-end: 0.9rem;
+    width: min(420px, calc(100% - 1.8rem));
+    min-inline-size: 0;
+  }
+}
+
+@media (max-width: 575.98px) {
+  #notification_list .noti-read-toggle {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}

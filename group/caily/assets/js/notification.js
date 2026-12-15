@@ -26,6 +26,23 @@ class NotificationManager {
         this.autoRefreshMs = 30000;
         this.autoRefreshTimer = null;
         this.isSyncingLatest = false;
+        this.pageSize = 30;
+        this.lists = { project: [], soumu: [] };
+        this.hasMore = { project: false, soumu: false };
+        this.unread = { total: 0, project: 0, soumu: 0, important: 0 };
+        this.unreadByFilter = {
+            project: { all: 0, own: 0, other: 0, important: 0 },
+            soumu: { all: 0, important: 0 }
+        };
+        this.filters = { scope: 'all', unread: false, important: false };
+        try {
+            const saved = JSON.parse(sessionStorage.getItem('notification_filters') || 'null');
+            if (saved && typeof saved === 'object') {
+                this.filters.scope = ['all', 'own', 'other'].includes(saved.scope) ? saved.scope : 'all';
+                this.filters.unread = !!saved.unread;
+                this.filters.important = !!saved.important;
+            }
+        } catch (e) { /* ignore */ }
         this.init();
     }
     
@@ -61,6 +78,9 @@ class NotificationManager {
             this.listenLastNotificationId();
             this.startAutoRefreshNotifications();
             this.setupMarkAll();
+            this.setupFilters();
+            this.setupSettingsPanel();
+            this.setupI18n();
             
             // Thông báo đã sẵn sàng
             document.dispatchEvent(new Event('notificationManagerReady'));
@@ -256,7 +276,9 @@ class NotificationManager {
         };
 
         document.addEventListener('click', (event) => {
-            if (!dropdownRoot.contains(event.target)) {
+            // composedPath: the clicked node may already be replaced by a re-render of the list
+            const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+            if (!dropdownRoot.contains(event.target) && !path.includes(dropdownRoot)) {
                 closeDropdown();
             }
         });
@@ -422,24 +444,673 @@ class NotificationManager {
     //     }
     // }
     
+    // ===== i18n =====
+
+    /** Translates a Japanese key with i18next (vi.json); returns the key when there is no translation. */
+    t(key, vars = null) {
+        let out = key;
+        try {
+            if (typeof i18next !== 'undefined' && i18next.t && i18next.isInitialized) {
+                const tr = i18next.t(key);
+                if (typeof tr === 'string' && tr) out = tr;
+            }
+        } catch (e) { /* keep key */ }
+        if (vars) {
+            Object.keys(vars).forEach((k) => {
+                out = out.split('{{' + k + '}}').join(String(vars[k]));
+            });
+        }
+        return out;
+    }
+
+    /** title / aria-label of the bell controls (data-i18n only covers text). */
+    localizeNotificationChrome() {
+        document.querySelectorAll('#notification_list [data-i18n-title]').forEach((el) => {
+            const text = this.t(el.getAttribute('data-i18n-title'));
+            if (el.hasAttribute('title')) el.setAttribute('title', text);
+            if (el.hasAttribute('aria-label')) el.setAttribute('aria-label', text);
+        });
+    }
+
+    setupI18n() {
+        if (typeof i18next === 'undefined' || !i18next.on) return;
+        const refresh = () => {
+            this.localizeNotificationChrome();
+            this.renderNotificationList();
+        };
+        i18next.on('initialized', refresh);
+        i18next.on('languageChanged', refresh);
+        i18next.on('loaded', refresh);
+        if (i18next.isInitialized) refresh();
+    }
+
+    // ===== 通知リスト: data =====
+
+    apiUrl(params) {
+        const qs = new URLSearchParams(Object.assign({ user_id: this.userId }, params));
+        return `/api/NotificationAPI.php?${qs.toString()}`;
+    }
+
+    /** Query for one tab, with the active filters (自部署/他部署 only applies to 案件). */
+    listQuery(category, extra = {}) {
+        const f = this.filters;
+        const q = { method: 'get_notifications', category, limit: String(this.pageSize) };
+        if (category === 'project' && f.scope !== 'all') q.scope = f.scope;
+        if (f.unread) q.unread = '1';
+        if (f.important) q.important = '1';
+        return Object.assign(q, extra);
+    }
+
+    rebuildNotificationIndex() {
+        this.notifications = [...this.lists.project, ...this.lists.soumu];
+    }
+
+    applyUnreadFromServer(result) {
+        if (result && result.unread) {
+            this.unread = {
+                total: Number(result.unread.total) || 0,
+                project: Number(result.unread.project) || 0,
+                soumu: Number(result.unread.soumu) || 0,
+                important: Number(result.unread.important) || 0
+            };
+            const f = result.unread.filters;
+            if (f && f.project && f.soumu) {
+                this.unreadByFilter = {
+                    project: {
+                        all: Number(f.project.all) || 0,
+                        own: Number(f.project.own) || 0,
+                        other: Number(f.project.other) || 0,
+                        important: Number(f.project.important) || 0
+                    },
+                    soumu: {
+                        all: Number(f.soumu.all) || 0,
+                        important: Number(f.soumu.important) || 0
+                    }
+                };
+            }
+        }
+    }
+
+    /** Unread counts on the filter chips, for the tab that is shown. */
+    updateFilterCounts() {
+        const bar = document.getElementById('notification_filters');
+        if (!bar) return;
+        const counts = this.unreadByFilter[this.activeCategory()] || {};
+        bar.querySelectorAll('[data-noti-count]').forEach((el) => {
+            const n = Number(counts[el.getAttribute('data-noti-count')]) || 0;
+            el.textContent = n > 0 ? (n > 99 ? '99+' : String(n)) : '';
+        });
+    }
+
     // Lấy chi tiết 1 notification từ API (theo notification_id)
     async fetchNotificationDetail(notification_id) {
         if (!notification_id) return null;
         try {
-            // API get_notifications trả về list, nên lấy 1 bản ghi
-            const response = await fetch(`/api/NotificationAPI.php?method=get_notifications&user_id=${encodeURIComponent(this.userId)}&limit=1`, {
-            });
+            const response = await fetch(this.apiUrl({ method: 'get_notifications', id: String(notification_id), limit: '1' }));
+            if (!response.ok) return null;
             const result = await response.json();
+            this.applyUnreadFromServer(result);
             if (result.notifications && result.notifications.length > 0) {
-                // Tìm đúng notification_id
-                return result.notifications.find(n => n.id == notification_id);
+                return result.notifications.find(n => n.id == notification_id) || null;
             }
         } catch (e) {
             console.error('Failed to fetch notification detail', e);
         }
         return null;
     }
-    
+
+    /**
+     * Reloads both tabs with the current filters. A call made while a reload is running
+     * (e.g. two filter chips clicked quickly) waits for it and then reloads once more.
+     */
+    async syncLatestNotification() {
+        if (!this.userId) return;
+        if (this.isSyncingLatest) {
+            this.syncAgain = true;
+            return this.syncPromise;
+        }
+        this.isSyncingLatest = true;
+        this.syncPromise = (async () => {
+            do {
+                this.syncAgain = false;
+                await this.fetchLists();
+            } while (this.syncAgain);
+        })();
+        try {
+            await this.syncPromise;
+        } finally {
+            this.isSyncingLatest = false;
+        }
+    }
+
+    async fetchLists() {
+        try {
+            const [project, soumu] = await Promise.all(['project', 'soumu'].map(async (cat) => {
+                const response = await fetch(this.apiUrl(this.listQuery(cat)));
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                return response.json();
+            }));
+            this.lists.project = Array.isArray(project.notifications) ? project.notifications : [];
+            this.lists.soumu = Array.isArray(soumu.notifications) ? soumu.notifications : [];
+            this.hasMore.project = !!project.has_more;
+            this.hasMore.soumu = !!soumu.has_more;
+            this.applyUnreadFromServer(project);
+        } catch (e) {
+            // Keep the last list on a network error instead of blanking the bell
+            console.error('Failed to sync notifications', e);
+        } finally {
+            this.rebuildNotificationIndex();
+            this.updateNotificationCount();
+        }
+    }
+
+    async loadMore(category) {
+        const list = this.lists[category] || [];
+        const last = list[list.length - 1];
+        if (!last) return;
+        try {
+            const response = await fetch(this.apiUrl(this.listQuery(category, { before_id: String(last.id) })));
+            if (!response.ok) return;
+            const result = await response.json();
+            const more = Array.isArray(result.notifications) ? result.notifications : [];
+            const known = new Set(list.map(n => String(n.id)));
+            this.lists[category] = list.concat(more.filter(n => !known.has(String(n.id))));
+            this.hasMore[category] = !!result.has_more;
+            this.applyUnreadFromServer(result);
+            this.rebuildNotificationIndex();
+            this.renderNotificationList();
+        } catch (e) {
+            console.error('Failed to load more notifications', e);
+        }
+    }
+
+    isSoumuNotification(n) {
+        const ev = (n.event || '').toString();
+        return ev.startsWith('form') || ev.startsWith('other');
+    }
+
+    parseData(n) {
+        if (!n || !n.data) return {};
+        if (typeof n.data !== 'string') return n.data;
+        try {
+            return JSON.parse(n.data) || {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    isImportant(n) {
+        // 重要 only when the user marked this kind of notification 重要 in 通知設定
+        return Number(n.user_important) === 1;
+    }
+
+    // ===== 通知リスト: view =====
+
+    /** Icon and colour per kind of event (icons limited to the bundled tabler set). */
+    eventStyle(event) {
+        const ev = (event || '').toString();
+        const map = [
+            ['project_linked_completed', 'tabler-check', 'success'],
+            ['project_linked_delivered', 'tabler-file-export', 'success'],
+            ['project_linked_schedule_changed', 'tabler-calendar-event', 'warning'],
+            ['project_caily_nouki_updated', 'tabler-file-export', 'success'],
+            ['project_guis_nouki_updated', 'tabler-file-export', 'success'],
+            ['project_status_changed', 'tabler-refresh', 'warning'],
+            ['parent_project_created', 'tabler-home', 'primary'],
+            ['project_created', 'tabler-plus', 'primary'],
+            ['project_member_added', 'tabler-users', 'info'],
+            ['project_member_removed', 'tabler-users', 'secondary'],
+            ['project_teams_changed', 'tabler-users-group', 'info'],
+            ['project_updated', 'tabler-edit', 'secondary'],
+            ['project_comment_added', 'tabler-message-circle-2', 'primary'],
+            ['project_mention', 'tabler-message-circle-2', 'danger'],
+            ['task_mention', 'tabler-message-circle-2', 'danger'],
+            ['task_deleted', 'tabler-trash', 'secondary'],
+            ['form_request_deleted', 'tabler-trash', 'secondary']
+        ];
+        for (const [name, icon, color] of map) {
+            if (ev === name) return { icon, color };
+        }
+        if (ev.startsWith('task')) return { icon: 'tabler-calendar-event', color: 'info' };
+        if (ev.startsWith('form')) return { icon: 'tabler-file-text', color: 'primary' };
+        return { icon: 'tabler-bell', color: 'secondary' };
+    }
+
+    parseDate(value) {
+        if (!value) return null;
+        const d = new Date(String(value).replace(' ', 'T'));
+        return isNaN(d.getTime()) ? null : d;
+    }
+
+    dayLabel(date) {
+        if (!date) return this.t('以前');
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
+        const diffDays = Math.round((start - new Date(date.getFullYear(), date.getMonth(), date.getDate())) / 86400000);
+        if (diffDays <= 0) return this.t('今日');
+        if (diffDays === 1) return this.t('昨日');
+        return this.t('以前');
+    }
+
+    relativeTime(date, raw) {
+        if (!date) return raw || '';
+        const sec = Math.floor((Date.now() - date.getTime()) / 1000);
+        if (sec < 60) return this.t('たった今');
+        // '分前' / '時間前' are translated as words; only Japanese writes them without a space
+        const ago = (n, unit) => {
+            const word = this.t(unit);
+            return word === unit ? `${n}${unit}` : `${n} ${word}`;
+        };
+        if (sec < 3600) return ago(Math.floor(sec / 60), '分前');
+        if (sec < 86400) return ago(Math.floor(sec / 3600), '時間前');
+        const pad = (v) => String(v).padStart(2, '0');
+        return `${date.getMonth() + 1}/${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    }
+
+    renderNotificationList() {
+        const projectUl = document.getElementById('notification_list_project');
+        const soumuUl = document.getElementById('notification_list_soumu');
+        if (!projectUl || !soumuUl) return;
+
+        const emptyText = () => {
+            const f = this.filters;
+            if (f.unread || f.important || f.scope !== 'all') return this.t('条件に合う通知はありません');
+            return this.t('通知はありません') + ' 🎉';
+        };
+
+        const renderItem = (n) => {
+            const { title, message, data } = this.getLocalizedText(n);
+            const style = this.eventStyle(n.event);
+            const important = this.isImportant(n);
+            const unread = Number(n.is_read) === 0;
+            const date = this.parseDate(n.created_at);
+
+            const li = document.createElement('li');
+            li.className = 'list-group-item p-0 border-0 border-bottom';
+            const row = document.createElement('div');
+            row.className = 'noti-item' + (important ? ' is-important' : '') + (unread ? ' is-unread' : '');
+            row.setAttribute('role', 'link');
+            row.tabIndex = 0;
+
+            const icon = document.createElement('span');
+            icon.className = `noti-icon bg-label-${style.color}`;
+            icon.innerHTML = `<i class="icon-base ti ${style.icon}" aria-hidden="true"></i>`;
+
+            const body = document.createElement('div');
+            body.className = 'noti-body';
+            const h = document.createElement('div');
+            h.className = 'noti-title';
+            h.textContent = title;
+            const msg = document.createElement('div');
+            msg.className = 'noti-message';
+            msg.textContent = message;
+            const meta = document.createElement('div');
+            meta.className = 'noti-meta';
+            if (important) {
+                const b = document.createElement('span');
+                b.className = 'badge bg-warning';
+                b.textContent = this.t('重要');
+                meta.appendChild(b);
+            }
+            if (Number(n.is_other_dept) === 1) {
+                const b = document.createElement('span');
+                b.className = 'badge bg-label-info';
+                b.textContent = this.t('他部署');
+                meta.appendChild(b);
+            }
+            const time = document.createElement('span');
+            time.textContent = this.relativeTime(date, n.created_at);
+            if (n.created_at) time.title = n.created_at;
+            meta.appendChild(time);
+            body.append(h, msg, meta);
+
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'noti-read-toggle';
+            toggle.title = this.t(unread ? '既読にする' : '未読にする');
+            toggle.setAttribute('aria-label', toggle.title);
+            toggle.innerHTML = '<span class="noti-dot"></span>';
+
+            row.append(icon, body, toggle);
+            li.appendChild(row);
+
+            toggle.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                const ok = Number(n.is_read) === 1 ? await this.markAsUnread(n.id) : await this.markAsRead(n.id);
+                if (ok) this.renderNotificationList();
+            });
+            const open = async () => {
+                if (Number(n.is_read) === 0) await this.markAsRead(n.id);
+                if (data.url) {
+                    window.location.href = data.url;
+                } else {
+                    this.renderNotificationList();
+                }
+            };
+            row.addEventListener('click', open);
+            row.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') open();
+            });
+            return li;
+        };
+
+        const renderTo = (ul, items, category) => {
+            ul.innerHTML = '';
+            if (!items || items.length === 0) {
+                const li = document.createElement('li');
+                li.className = 'list-group-item border-0 noti-empty';
+                li.textContent = emptyText();
+                ul.appendChild(li);
+                return;
+            }
+            let currentDay = null;
+            items.forEach((n) => {
+                const day = this.dayLabel(this.parseDate(n.created_at));
+                if (day !== currentDay) {
+                    currentDay = day;
+                    const head = document.createElement('li');
+                    head.className = 'noti-day';
+                    head.textContent = day;
+                    ul.appendChild(head);
+                }
+                ul.appendChild(renderItem(n));
+            });
+            if (this.hasMore[category]) {
+                const li = document.createElement('li');
+                li.className = 'list-group-item border-0 noti-more';
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'btn btn-sm btn-label-secondary';
+                btn.textContent = this.t('さらに表示');
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    btn.disabled = true;
+                    this.loadMore(category);
+                });
+                li.appendChild(btn);
+                ul.appendChild(li);
+            }
+        };
+
+        renderTo(projectUl, this.lists.project, 'project');
+        renderTo(soumuUl, this.lists.soumu, 'soumu');
+
+        this.updateNotificationCount();
+
+        // Dừng flash nếu không còn notification chưa đọc
+        if (this.unread.total === 0) {
+            this.stopFlashingTitle();
+        }
+    }
+
+    // ===== 既読 / 未読 =====
+
+    async postReadState(method, body) {
+        try {
+            const response = await fetch(`/api/NotificationAPI.php?method=${method}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body
+            });
+            if (!response.ok) return false;
+            const result = await response.json();
+            return !!(result && result.success);
+        } catch (e) {
+            return false;
+        }
+    }
+
+    adjustUnread(n, delta) {
+        const key = this.isSoumuNotification(n) ? 'soumu' : 'project';
+        const bump = (obj, k) => { if (obj && k in obj) obj[k] = Math.max(0, obj[k] + delta); };
+        bump(this.unread, 'total');
+        bump(this.unread, key);
+        const byFilter = this.unreadByFilter[key];
+        bump(byFilter, 'all');
+        if (this.isImportant(n)) {
+            bump(this.unread, 'important');
+            bump(byFilter, 'important');
+        }
+        if (key === 'project') bump(byFilter, Number(n.is_other_dept) === 1 ? 'other' : 'own');
+    }
+
+    findNotification(id) {
+        return this.notifications.find(n => String(n.id) === String(id)) || null;
+    }
+
+    async markAsRead(notification_id) {
+        if (!notification_id || !this.userId) return false;
+        const ok = await this.postReadState('mark_read', `user_id=${encodeURIComponent(this.userId)}&notification_id=${encodeURIComponent(notification_id)}`);
+        if (ok) {
+            const n = this.findNotification(notification_id);
+            if (n && Number(n.is_read) === 0) {
+                n.is_read = 1;
+                this.adjustUnread(n, -1);
+            }
+            this.updateNotificationCount();
+        }
+        return ok;
+    }
+
+    async markAsUnread(notification_id) {
+        if (!notification_id || !this.userId) return false;
+        const ok = await this.postReadState('mark_unread', `user_id=${encodeURIComponent(this.userId)}&notification_id=${encodeURIComponent(notification_id)}`);
+        if (ok) {
+            const n = this.findNotification(notification_id);
+            if (n && Number(n.is_read) === 1) {
+                n.is_read = 0;
+                this.adjustUnread(n, 1);
+            }
+            this.updateNotificationCount();
+        }
+        return ok;
+    }
+
+    // Đánh dấu đã đọc các thông báo đang hiển thị trong tab hiện tại
+    setupMarkAll() {
+        const btn = document.querySelector('#mark_all');
+        if (!btn) return;
+        btn.addEventListener('click', async () => {
+            const target = this.activeCategory();
+            const unread = (this.lists[target] || []).filter(n => Number(n.is_read) === 0);
+            if (unread.length === 0) return;
+            const ids = unread.map(n => n.id);
+            const ok = await this.postReadState('mark_read_multi', `user_id=${encodeURIComponent(this.userId)}&notification_ids=${encodeURIComponent(ids.join(','))}`);
+            if (!ok) return;
+            for (const n of unread) {
+                n.is_read = 1;
+                this.adjustUnread(n, -1);
+            }
+            this.renderNotificationList();
+        });
+    }
+
+    activeCategory() {
+        const activeTab = document.querySelector('#notification_list .nav-tabs .nav-link.active');
+        return activeTab && activeTab.id === 'notification_tab_soumu_button' ? 'soumu' : 'project';
+    }
+
+    // ===== 絞り込み =====
+
+    setupFilters() {
+        const bar = document.getElementById('notification_filters');
+        if (!bar) return;
+        const sync = () => {
+            bar.querySelectorAll('[data-noti-scope]').forEach((chip) => {
+                const on = chip.getAttribute('data-noti-scope') === this.filters.scope;
+                chip.classList.toggle('active', on);
+                chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+            bar.querySelectorAll('[data-noti-toggle]').forEach((chip) => {
+                const on = !!this.filters[chip.getAttribute('data-noti-toggle')];
+                chip.classList.toggle('active', on);
+                chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+            const isProject = this.activeCategory() === 'project';
+            bar.querySelectorAll('[data-noti-scope], .noti-chip-sep').forEach((el) => {
+                el.style.display = isProject ? '' : 'none';
+            });
+            this.updateFilterCounts();
+        };
+        const reload = async () => {
+            sync();
+            try {
+                sessionStorage.setItem('notification_filters', JSON.stringify(this.filters));
+            } catch (e) { /* ignore */ }
+            await this.syncLatestNotification();
+            this.renderNotificationList();
+        };
+        bar.addEventListener('click', (e) => {
+            const chip = e.target.closest('.noti-chip');
+            if (!chip) return;
+            if (chip.hasAttribute('data-noti-scope')) {
+                // 自部署 / 他部署 toggle; clicking the active one again shows every department
+                const scope = chip.getAttribute('data-noti-scope');
+                this.filters.scope = this.filters.scope === scope ? 'all' : scope;
+            } else {
+                const key = chip.getAttribute('data-noti-toggle');
+                this.filters[key] = !this.filters[key];
+            }
+            reload();
+        });
+        document.querySelectorAll('#notification_list .nav-tabs [data-bs-toggle="tab"]').forEach((tab) => {
+            tab.addEventListener('shown.bs.tab', sync);
+            tab.addEventListener('click', () => setTimeout(sync, 0));
+        });
+        sync();
+    }
+
+    // ===== 通知設定 =====
+
+    setupSettingsPanel() {
+        const menu = document.getElementById('notification_list');
+        const openBtn = document.getElementById('notification_settings_button');
+        const rowsEl = document.getElementById('notification_settings_rows');
+        const statusEl = document.getElementById('notification_settings_status');
+        if (!menu || !openBtn || !rowsEl || !statusEl) return;
+
+        const setStatus = (text, cls = 'text-body-secondary') => {
+            statusEl.className = 'px-3 py-2 border-top small ' + cls;
+            statusEl.textContent = text;
+        };
+        const idleStatus = () => setStatus(this.t('変更は自動で保存されます'));
+
+        // 自動保存: each switch saves its own row at once; saves run one after another
+        let saveQueue = Promise.resolve();
+        const saveRow = (row, revert) => {
+            const item = {
+                group: row.dataset.group,
+                enabled: row.querySelector('input[name="enabled"]').checked ? 1 : 0,
+                important: row.querySelector('input[name="important"]').checked ? 1 : 0
+            };
+            setStatus(this.t('保存中…'));
+            saveQueue = saveQueue.then(async () => {
+                try {
+                    const response = await fetch('/api/NotificationAPI.php?method=save_settings', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                        body: 'settings=' + encodeURIComponent(JSON.stringify([item]))
+                    });
+                    const result = await response.json();
+                    if (!response.ok || !result.success) throw new Error(result.error || 'HTTP ' + response.status);
+                    setStatus(this.t('保存しました（今後の通知に反映されます）'), 'text-success');
+                } catch (e) {
+                    revert();
+                    setStatus(this.t('保存できませんでした'), 'text-danger');
+                }
+            });
+        };
+        const close = () => menu.classList.remove('is-settings');
+
+        const render = (settings) => {
+            rowsEl.innerHTML = '';
+            const head = document.createElement('div');
+            head.className = 'noti-settings-row is-head';
+            head.innerHTML = '';
+            [['種類', ''], ['受け取る', 'text-center'], ['重要', 'text-center']].forEach(([key, cls]) => {
+                const span = document.createElement('span');
+                if (cls) span.className = cls;
+                span.textContent = this.t(key);
+                head.appendChild(span);
+            });
+            rowsEl.appendChild(head);
+            let lastCat = null;
+            settings.forEach((s) => {
+                if (s.category !== lastCat) {
+                    lastCat = s.category;
+                    const cat = document.createElement('div');
+                    cat.className = 'noti-settings-cat';
+                    cat.textContent = this.t(s.category === 'soumu' ? '総務' : '案件');
+                    rowsEl.appendChild(cat);
+                }
+                const row = document.createElement('div');
+                row.className = 'noti-settings-row' + (Number(s.enabled) ? '' : ' is-off');
+                row.dataset.group = s.group;
+                const label = document.createElement('span');
+                label.className = 'noti-settings-label';
+                const lang = (typeof i18next !== 'undefined' && i18next.language) ? i18next.language : '';
+                label.textContent = lang.startsWith('vi') ? s.label_vi : s.label_ja;
+                const sw = (name, checked, text) => {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'form-check form-switch';
+                    const input = document.createElement('input');
+                    input.type = 'checkbox';
+                    input.className = 'form-check-input';
+                    input.name = name;
+                    input.checked = !!Number(checked);
+                    input.setAttribute('aria-label', `${label.textContent}: ${text}`);
+                    wrap.appendChild(input);
+                    return wrap;
+                };
+                const enabledSw = sw('enabled', s.enabled, this.t('受け取る'));
+                const importantSw = sw('important', s.important, this.t('重要'));
+                const enabledInput = enabledSw.querySelector('input');
+                const importantInput = importantSw.querySelector('input');
+                importantInput.disabled = !Number(s.enabled);
+                const applyEnabled = () => {
+                    row.classList.toggle('is-off', !enabledInput.checked);
+                    importantInput.disabled = !enabledInput.checked;
+                };
+                enabledInput.addEventListener('change', () => {
+                    applyEnabled();
+                    saveRow(row, () => { enabledInput.checked = !enabledInput.checked; applyEnabled(); });
+                });
+                importantInput.addEventListener('change', () => {
+                    saveRow(row, () => { importantInput.checked = !importantInput.checked; });
+                });
+                row.append(label, enabledSw, importantSw);
+                rowsEl.appendChild(row);
+            });
+        };
+
+        openBtn.addEventListener('click', async () => {
+            menu.classList.add('is-settings');
+            setStatus(this.t('読み込み中…'));
+            rowsEl.innerHTML = '';
+            try {
+                const response = await fetch('/api/NotificationAPI.php?method=get_settings');
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.error || 'HTTP ' + response.status);
+                render(result.settings || []);
+                idleStatus();
+            } catch (e) {
+                setStatus(this.t('設定を読み込めませんでした'), 'text-danger');
+            }
+        });
+        document.getElementById('notification_settings_back')?.addEventListener('click', close);
+
+    }
+
+    // ===== Badge =====
+
+    getUnreadNotificationCounts() {
+        return {
+            totalUnread: this.unread.total,
+            projectUnread: this.unread.project,
+            soumuUnread: this.unread.soumu
+        };
+    }
+
     shouldShowNotification(notification) {
         const event = notification.event;
         const data = notification.data || {};
@@ -470,16 +1141,6 @@ class NotificationManager {
         }
         
         return false;
-    }
-    
-    updateNotificationCount() {
-        const count = this.notifications.length;
-        const countElement = document.getElementById('notification-count');
-        
-        if (countElement) {
-            countElement.textContent = count;
-            countElement.style.display = count > 0 ? 'inline' : 'none';
-        }
     }
     
     // Public methods
@@ -519,171 +1180,27 @@ class NotificationManager {
         return { title, message, data };
     }
 
-    renderNotificationList() {
-        const list = this.notifications || [];
-        const projectUl = document.getElementById('notification_list_project');
-        const soumuUl = document.getElementById('notification_list_soumu');
-        if (!projectUl || !soumuUl) return;
-
-        // Chia notification theo event:
-        // - event bắt đầu bằng 'form' hoặc 'other' => 総務
-        // - còn lại => 案件
-        const projectList = [];
-        const soumuList = [];
-        list.forEach((n) => {
-            const ev = (n.event || '').toString();
-            if (ev.startsWith('form') || ev.startsWith('other')) {
-                soumuList.push(n);
-            } else {
-                projectList.push(n);
-            }
-        });
-
-        const renderTo = (ul, items) => {
-            ul.innerHTML = '';
-            if (!items || items.length === 0) {
-                ul.innerHTML = `
-                    <li class="list-group-item list-group-item-action dropdown-notifications-item marked-as-read">
-                        <div class="d-flex">
-                            <div class="flex-grow-1">
-                                <h6 class="small mb-1">通知はありません 🎉</h6>
-                            </div>
-                        </div>
-                    </li>
-                `;
-                return;
-            }
-            items.forEach((n) => {
-                const { title, message, data } = this.getLocalizedText(n);
-                const li = document.createElement('li');
-                let data_parsed = n.data ? (typeof n.data === 'string' ? JSON.parse(n.data) : n.data) : {};
-                li.className = `list-group-item list-group-item-action dropdown-notifications-item${n.is_read == 1 ? ' marked-as-read' : ''}`;
-                li.innerHTML = `
-                    <div class="d-flex">
-                        <div class="flex-shrink-0 me-3 justify-content-between">
-                            <div class="avatar mb-1">
-                                <img src="${data.avatar || '/assets/img/avatars/1.png'}" alt class="rounded-circle" />
-                            </div>
-                            <span class="badge bg-warning" style="font-size: 10px;">${data_parsed.is_important == 1 ? '重要' : ''}</span>
-                        </div>
-                        <div class="flex-grow-1">
-                            <h6 class="mb-1">${this.escapeHtml(title)}</h6>
-                            <small class="mb-1 d-block text-body">${this.escapeHtml(message)}</small>
-                            <small class="text-body-secondary">${n.created_at ? n.created_at : ''}</small>
-                           
-                        </div>
-                        <div class="flex-shrink-0 dropdown-notifications-actions">
-                            <a href="javascript:void(0)" class="dropdown-notifications-read"
-                                data-bs-toggle="tooltip"
-                                data-bs-placement="top"
-                                title="${n.is_read == 1 ? '未読にする' : '既読にする'}"
-                                ><span class="badge badge-dot"></span
-                            ></a>
-                        </div>
-                    </div>
-                `;
-                // Đánh dấu đã đọc/hoặc chưa đọc khi click vào icon read
-                li.querySelector('.dropdown-notifications-read').addEventListener('click', async (e) => {
-                    e.stopPropagation();
-                    if (n.is_read == 1) {
-                        await this.markAsUnread(n.id);
-                        n.is_read = 0;
-                        li.classList.remove('marked-as-read');
-                    } else {
-                        await this.markAsRead(n.id);
-                        n.is_read = 1;
-                        li.classList.add('marked-as-read');
-                    }
-                    this.renderNotificationList();
-                });
-                // Đánh dấu đã đọc khi click vào notification (trừ icon read)
-                li.addEventListener('click', async (evt) => {
-                    if (evt.target.classList.contains('dropdown-notifications-read')) return;
-                    if (n.is_read == 0) {
-                        await this.markAsRead(n.id);
-                        n.is_read = 1;
-                        li.classList.add('marked-as-read');
-                    }
-                    if (data.url) {
-                        window.location.href = data.url;
-                    }
-                });
-                ul.appendChild(li);
-            });
-        };
-
-        renderTo(projectUl, projectList);
-        renderTo(soumuUl, soumuList);
-
-        this.updateNotificationCount();
-        
-        // Dừng flash nếu không còn notification chưa đọc
-        const unreadCount = this.notifications.filter(n => n.is_read == 0).length;
-        if (unreadCount === 0) {
-            this.stopFlashingTitle();
-        }
-    }
-
-    async markAsRead(notification_id) {
-        if (!notification_id || !this.userId) return;
-        try {
-            await fetch('/api/NotificationAPI.php?method=mark_read', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: `user_id=${encodeURIComponent(this.userId)}&notification_id=${encodeURIComponent(notification_id)}`
-            });
-        } catch (e) {
-            // ignore
-        }
-    }
-
-    async markAsUnread(notification_id) {
-        if (!notification_id || !this.userId) return;
-        try {
-            await fetch('/api/NotificationAPI.php?method=mark_unread', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: `user_id=${encodeURIComponent(this.userId)}&notification_id=${encodeURIComponent(notification_id)}`
-            });
-        } catch (e) {
-            // ignore
-        }
-    }
-
-    async syncLatestNotification() {
-        if (!this.userId) return;
-        if (this.isSyncingLatest) return;
-        this.isSyncingLatest = true;
-        // Lấy 20 notification mới nhất từ API khi load trang
-        try {
-            const response = await fetch(`/api/NotificationAPI.php?method=get_notifications&user_id=${encodeURIComponent(this.userId)}&limit=20`, {
-            });
-            const result = await response.json();
-            if (result.notifications) {
-                this.notifications = result.notifications;
-                this.updateNotificationCount();
-            } else {
-                this.notifications = [];
-                this.updateNotificationCount();
-            }
-        } catch (e) {
-            this.notifications = [];
-            this.updateNotificationCount();
-        } finally {
-            this.isSyncingLatest = false;
-        }
-    }
-
     listenLastNotificationId() {
         if (!this.userId) return;
         const ref = this.database.ref('user_meta/user_' + this.userId + '/last_notification_id');
+        // Firebase sends the current value as soon as we listen: that one is not new (it was there
+        // before the page loaded), so it only sets the baseline. The loaded list cannot be used to
+        // tell new from old any more, because it may be filtered (未読 / 重要 / 自部署 / 他部署).
+        let baselineId = null;
         ref.on('value', async (snapshot) => {
-            const lastId = snapshot && snapshot.val();
-            if (lastId && !this.notifications.some(n => n.id == lastId)) {
+            const lastId = Number(snapshot && snapshot.val()) || 0;
+            if (baselineId === null) {
+                baselineId = lastId;
+                return;
+            }
+            if (lastId <= baselineId) return;
+            baselineId = lastId;
+            {
                 const notif = await this.fetchNotificationDetail(lastId);
-                if (notif) {
-                    this.notifications.unshift(notif);
-                    this.updateNotificationCount();
+                // Only an unread one pops up (it may already be read in another tab or the app)
+                if (notif && Number(notif.is_read) === 0) {
+                    // Reload the lists so the new row lands in the right tab / filter
+                    await this.syncLatestNotification();
                     this.renderNotificationList();
                     this.notifyBridgeNewNotification(notif);
 
@@ -711,62 +1228,6 @@ class NotificationManager {
         return div.innerHTML;
     }
 
-    // Thêm sự kiện cho nút mark all
-    setupMarkAll() {
-        const btn = document.querySelector('#mark_all');
-        if (!btn) return;
-        btn.addEventListener('click', async () => {
-            const activeTab = document.querySelector('#notification_list .nav-tabs .nav-link.active');
-            let target = 'project';
-            if (activeTab && activeTab.id === 'notification_tab_soumu_button') {
-                target = 'soumu';
-            }
-            const unread = this.notifications.filter(n => {
-                if (n.is_read != 0) return false;
-                const ev = (n.event || '').toString();
-                const isSoumu = ev.startsWith('form') || ev.startsWith('other');
-                return target === 'soumu' ? isSoumu : !isSoumu;
-            });
-            if (unread.length === 0) return;
-            const ids = unread.map(n => n.id);
-            // Gọi API mark_read_multi
-            await fetch('/api/NotificationAPI.php?method=mark_read_multi', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: `user_id=${encodeURIComponent(this.userId)}&notification_ids=${encodeURIComponent(ids.join(','))}`
-            });
-            for (const n of unread) {
-                n.is_read = 1;
-            }
-            this.renderNotificationList();
-            // Dừng flash sau khi đánh dấu tất cả là đã đọc (nếu không còn unread)
-            const unreadCount = this.notifications.filter(n => n.is_read == 0).length;
-            if (unreadCount === 0) {
-                this.stopFlashingTitle();
-            }
-        });
-    }
-
-    getUnreadNotificationCounts() {
-        const list = this.notifications || [];
-        let totalUnread = 0;
-        let projectUnread = 0;
-        let soumuUnread = 0;
-
-        list.forEach((n) => {
-            if (n.is_read != 0) return;
-            totalUnread++;
-            const ev = (n.event || '').toString();
-            if (ev.startsWith('form') || ev.startsWith('other')) {
-                soumuUnread++;
-            } else {
-                projectUnread++;
-            }
-        });
-
-        return { totalUnread, projectUnread, soumuUnread };
-    }
-
     updateNotificationDot(totalUnread) {
         const dot = document.getElementById('notification_dot');
         if (!dot) return;
@@ -790,7 +1251,7 @@ class NotificationManager {
         const countElement = document.getElementById('notification_count');
         if (countElement) {
             countElement.style.display = totalUnread > 0 ? 'inline' : 'none';
-            countElement.textContent = totalUnread > 0 ? totalUnread + ' New' : '';
+            countElement.textContent = totalUnread > 0 ? this.t('未読') + ' ' + totalUnread : '';
         }
 
         // Số lượng cho từng tab
@@ -807,6 +1268,7 @@ class NotificationManager {
         }
 
         this.updateNotificationDot(totalUnread);
+        this.updateFilterCounts();
     }
 
     /**

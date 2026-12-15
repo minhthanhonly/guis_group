@@ -1761,11 +1761,16 @@ class Request extends ApplicationModel {
             $typeLabel = $this->getRequestTypeLabel($requestType);
             $applicantName = $this->getRealname($userId);
             $message = '[' . $applicantName . ']が[' . $typeLabel . ']の申請を作成しました';
+            $typeLabelVi = $this->getRequestTypeLabelVi($requestType);
             $payload = [
                 'event' => 'form_request_created',
                 'title' => $typeLabel . 'が作成されました',
                 'message' => $message,
                 'data' => [
+                    'title_ja' => $typeLabel . 'が作成されました',
+                    'message_ja' => $message,
+                    'title_vi' => 'Đã tạo ' . $typeLabelVi,
+                    'message_vi' => '[' . $applicantName . '] đã tạo đơn [' . $typeLabelVi . ']',
                     'request_id' => $requestId,
                     'request_type' => $requestType,
                     'user_id' => $userId,
@@ -1822,11 +1827,21 @@ class Request extends ApplicationModel {
             } else {
                 $message = ($operator !== '' ? '[' . $operator . '] ' : '') . 'が[' . $typeLabel . ']の申請を編集しました';
             }
+            $typeLabelVi = $this->getRequestTypeLabelVi($requestType);
+            if ($operator !== $applicantName) {
+                $messageVi = ($operator !== '' ? '[' . $operator . '] ' : '') . 'đã sửa đơn [' . $typeLabelVi . '] của [' . $applicantName . ']';
+            } else {
+                $messageVi = ($operator !== '' ? '[' . $operator . '] ' : '') . 'đã sửa đơn [' . $typeLabelVi . ']';
+            }
             $payload = [
                 'event' => 'form_request_update',
                 'title' => '申請更新',
                 'message' => $message,
                 'data' => [
+                    'title_ja' => '申請更新',
+                    'message_ja' => $message,
+                    'title_vi' => 'Cập nhật đơn',
+                    'message_vi' => $messageVi,
                     'request_id' => $requestId,
                     'request_type' => $requestType,
                     'status' => $status,
@@ -1858,6 +1873,13 @@ class Request extends ApplicationModel {
                 $statusMessageText = ($operator !== '' ? '[' . $operator . '] ' : '') . 'が[' . $applicantName . ']の[' . $typeLabel . ']の申請を' . $statusText . 'しました';
             } else {
                 $statusMessageText = ($operator !== '' ? '[' . $operator . '] ' : '') . 'が[' . $typeLabel . ']の申請を' . $statusText . 'しました';
+            }
+            $typeLabelVi = $this->getRequestTypeLabelVi($requestType);
+            $statusTextVi = $status === 'approved' ? 'phê duyệt' : ($status === 'rejected' ? 'từ chối' : 'cập nhật');
+            if ($operator !== $applicantName) {
+                $statusMessageVi = ($operator !== '' ? '[' . $operator . '] ' : '') . 'đã ' . $statusTextVi . ' đơn [' . $typeLabelVi . '] của [' . $applicantName . ']';
+            } else {
+                $statusMessageVi = ($operator !== '' ? '[' . $operator . '] ' : '') . 'đã ' . $statusTextVi . ' đơn [' . $typeLabelVi . ']';
             }
             // Gửi cho chủ đơn
             $targetUserIds = [];
@@ -1900,6 +1922,10 @@ class Request extends ApplicationModel {
                     'title' => $typeLabel . 'ステータス',
                     'message' => $statusMessageText,
                     'data' => [
+                        'title_ja' => $typeLabel . 'ステータス',
+                        'message_ja' => $statusMessageText,
+                        'title_vi' => 'Trạng thái ' . $typeLabelVi,
+                        'message_vi' => $statusMessageVi,
                         'request_id' => $requestId,
                         'request_type' => $requestType,
                         'status' => $status,
@@ -1956,11 +1982,16 @@ class Request extends ApplicationModel {
                 if (empty($targetUserIds)) return;
                 $commentUserName = $this->getRealname($commentUserId);
                 $message = '[' . $commentUserName . '] が[' . $typeLabel . ']の申請にコメントしました';
+                $typeLabelVi = $this->getRequestTypeLabelVi($requestType);
                 $payload_admin = [
                     'event' => 'form_comment',
                     'title' => '新しいコメント（' . $typeLabel . '）',
                     'message' => $message,
                     'data' => [
+                        'title_ja' => '新しいコメント（' . $typeLabel . '）',
+                        'message_ja' => $message,
+                        'title_vi' => 'Bình luận mới (' . $typeLabelVi . ')',
+                        'message_vi' => '[' . $commentUserName . '] đã bình luận vào đơn [' . $typeLabelVi . ']',
                         'request_id' => $requestId,
                         'request_type' => $requestType,
                         'user_id' => $userId,
@@ -2124,11 +2155,21 @@ class Request extends ApplicationModel {
             } else {
                 $message = ($operator !== '' ? '[' . $operator . '] ' : '') . 'が[' . $typeLabel . ']の申請を削除しました';
             }
+            $typeLabelVi = $this->getRequestTypeLabelVi($requestType);
+            if ($operator !== $applicantName) {
+                $messageVi = ($operator !== '' ? '[' . $operator . '] ' : '') . 'đã xóa đơn [' . $typeLabelVi . '] của [' . $applicantName . ']';
+            } else {
+                $messageVi = ($operator !== '' ? '[' . $operator . '] ' : '') . 'đã xóa đơn [' . $typeLabelVi . ']';
+            }
             $payload = [
                 'event' => 'form_request_deleted',
                 'title' => $typeLabel . 'が削除されました',
                 'message' => $message,
                 'data' => [
+                    'title_ja' => $typeLabel . 'が削除されました',
+                    'message_ja' => $message,
+                    'title_vi' => 'Đã xóa ' . $typeLabelVi,
+                    'message_vi' => $messageVi,
                     'request_id' => $requestId,
                     'request_type' => $requestType,
                     'deleted_by_user_id' => $applicantUserId,
@@ -3174,6 +3215,26 @@ class Request extends ApplicationModel {
     }
 
     // Helper: map request type -> Japanese label
+    /** Vietnamese name of a request type, for the bell list (title_vi / message_vi). */
+    private function getRequestTypeLabelVi($type) {
+        $labels = [
+            'leave' => 'Đơn xin nghỉ phép',
+            'outing' => 'Đơn xin ra ngoài',
+            'trip' => 'Đơn xin đi công tác',
+            'holiday_work' => 'Đơn làm việc ngày nghỉ',
+            'overtime' => 'Đi muộn / về sớm / làm thêm giờ',
+            'attendance_correction' => 'Sửa chấm công',
+            'travel_expense' => 'Thanh toán chi phí đi lại',
+            'expense' => 'Thanh toán chi phí',
+            'trip_expense' => 'Thanh toán chi phí công tác',
+            'commuting_allowance' => 'Đơn xin phụ cấp đi lại',
+            'purchase' => 'Đơn xin mua hàng',
+            'it_support' => 'Hỗ trợ IT',
+            'call_recording' => 'Kiểm tra ghi âm cuộc gọi',
+        ];
+        return isset($labels[$type]) ? $labels[$type] : 'Đơn';
+    }
+
     private function getRequestTypeLabel($type) {
         switch ($type) {
             case 'leave':

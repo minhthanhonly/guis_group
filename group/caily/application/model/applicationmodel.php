@@ -269,10 +269,16 @@ class ApplicationModel extends Model {
 
 	/**
 	 * Actor display name for Vietnamese notification text.
-	 * Prefer firstname when set.
+	 * - Japanese name (kanji / kana): 姓 + さん (池田さん), as in the Japanese text;
+	 * - otherwise (Vietnamese etc.): firstname (Thanh).
 	 */
 	function getNotificationActorNameVi() {
 		$firstname = isset($_SESSION['firstname']) ? trim((string)$_SESSION['firstname']) : '';
+		$lastname = isset($_SESSION['lastname']) ? trim((string)$_SESSION['lastname']) : '';
+		$realname = isset($_SESSION['realname']) ? trim((string)$_SESSION['realname']) : '';
+		if ($lastname !== '' && preg_match('/[\p{Han}\p{Hiragana}\p{Katakana}]/u', $lastname . $firstname . $realname) === 1) {
+			return $lastname . 'さん';
+		}
 		if ($firstname !== '') {
 			return $firstname;
 		}

@@ -323,14 +323,68 @@
           .layout-menu-hover .app-brand .layout-menu-toggle {
               display: block;
           }
-          .layout-menu-collapsed .layout-menu-toggle{
-            display: none;
+          /* 収納 (collapsed) is a desktop state: below 1200px the menu is a drawer opened with the navbar toggle,
+             so it must keep its full width and its toggles there. */
+          @media (min-width: 1200px) {
+            .layout-menu-collapsed .app-brand .layout-menu-toggle{
+              display: none;
+            }
+            .layout-menu-collapsed .layout-menu-collapsed-wrapper{
+              width: var(--bs-menu-collapsed-width);
+            }
+            .layout-menu-hover .layout-menu-collapsed-wrapper{
+              width: auto;
+            }
           }
-          .layout-menu-collapsed .layout-menu-collapsed-wrapper{
-            width: var(--bs-menu-collapsed-width);
+          /* The menu box is fixed to the viewport: give it the viewport height so a long menu (all submenus
+             open) scrolls inside instead of running off the screen. The bottom padding keeps the last items
+             clear of the version / 操作ガイド / 変更履歴 links. */
+          .layout-menu-collapsed-wrapper {
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
           }
-          .layout-menu-hover .layout-menu-collapsed-wrapper{
-            width: auto;
+          .layout-menu-collapsed-wrapper > .app-brand {
+            flex-shrink: 0;
+          }
+          .layout-menu-collapsed-wrapper > .menu-inner {
+            flex: 1 1 auto;
+            min-height: 0;
+            padding-bottom: 7rem !important;
+          }
+          /* Where the browser scrollbar is used (the drawer below 1200px; the desktop uses perfect-scrollbar):
+             thin and light on the dark menu, stronger on hover. */
+          .layout-menu .menu-inner {
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+          }
+          .layout-menu .menu-inner:hover {
+            scrollbar-color: rgba(255, 255, 255, 0.4) transparent;
+          }
+          .layout-menu .menu-inner::-webkit-scrollbar {
+            width: 6px;
+          }
+          .layout-menu .menu-inner::-webkit-scrollbar-track {
+            background: transparent;
+          }
+          .layout-menu .menu-inner::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.18);
+            border-radius: 3px;
+          }
+          .layout-menu .menu-inner:hover::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.4);
+          }
+          /* Version / 操作ガイド / 変更履歴 (bottom-left) follow the menu: below 1200px the menu is a drawer,
+             so they show only while it is open, on top of it (the drawer is z-index 1100). */
+          @media (max-width: 1199.98px) {
+            .app-version-wrap {
+              display: none !important;
+            }
+            .layout-menu-expanded .app-version-wrap {
+              display: flex !important;
+              z-index: 1101;
+            }
           }
         </style>
 
@@ -596,9 +650,6 @@
                   </a>
                 </li> -->
                 <style>
-                  #notification_list{
-                    right: 0;
-                  }
                   #notification_dot.badge-notifications {
                     display: none;
                     min-width: 1.1rem;
@@ -617,6 +668,7 @@
                     class="nav-link hide-arrow btn btn-icon btn-text-secondary rounded-pill"
                     href="javascript:void(0);"
                     role="button"
+                    aria-label="通知"
                     aria-expanded="false">
                     <span class="position-relative">
                       <i class="icon-base ti tabler-bell icon-22px text-heading nav-notification-bell" id="nav-notification-bell"></i>
@@ -625,17 +677,20 @@
                   </a>
                   <ul class="dropdown-menu dropdown-menu-end p-0" id="notification_list">
                     <li class="dropdown-menu-header border-bottom">
-                      <div class="dropdown-header d-flex align-items-center py-3">
-                        <h6 class="mb-0 me-auto" data-i18n="通知">通知</h6>
-                        <div class="d-flex align-items-center h6 mb-0">
-                          <span class="badge bg-label-primary me-2" id="notification_count"></span>
+                      <div class="dropdown-header d-flex align-items-center py-2">
+                        <h6 class="mb-0 me-auto d-flex align-items-center" id="notification_header_title">
+                          <span data-i18n="通知">通知</span>
+                          <span class="badge bg-label-primary ms-2" id="notification_count"></span>
+                        </h6>
+                        <div class="d-flex align-items-center noti-header-actions">
+                          <button type="button" class="btn btn-sm btn-text-secondary noti-header-btn" id="mark_all" title="表示中の通知を既読にする" data-i18n-title="表示中の通知を既読にする"><i class="icon-base ti tabler-mail-opened icon-16px me-1"></i><span data-i18n="既読にする">既読にする</span></button>
+                          <button type="button" class="btn btn-sm btn-text-secondary noti-header-btn" id="notification_settings_button" title="通知設定" data-i18n-title="通知設定"><i class="icon-base ti tabler-settings icon-16px me-1"></i><span data-i18n="設定">設定</span></button>
                         </div>
                       </div>
                     </li>
                     <li class="dropdown-notifications-list">
                       <!-- Tabs: 案件 / 総務 -->
-                      <div class="d-flex align-items-center justify-content-between border-bottom">
-                        <ul class="nav nav-tabs nav-fill border-0 flex-grow-1" role="tablist">
+                      <ul class="nav nav-tabs nav-fill border-bottom" role="tablist">
                         <li class="nav-item" role="presentation">
                           <button
                             class="nav-link active d-flex align-items-center justify-content-center h-100"
@@ -647,7 +702,7 @@
                             aria-controls="notification_tab_project"
                             aria-selected="true"
                           >
-                            <span>案件</span>
+                            <span data-i18n="案件">案件</span>
                             <span class="badge badge-sm bg-label-primary ms-2 px-2" id="notification_count_project"></span>
                           </button>
                         </li>
@@ -662,20 +717,18 @@
                             aria-controls="notification_tab_soumu"
                             aria-selected="false"
                           >
-                            <span>総務</span>
+                            <span data-i18n="総務">総務</span>
                             <span class="badge badge-sm bg-label-primary ms-2 px-2" id="notification_count_soumu"></span>
                           </button>
                         </li>
-                        </ul>
-                        <a
-                          href="javascript:void(0)"
-                          class="dropdown-notifications-all p-2 btn btn-icon ms-2"
-                          data-bs-toggle="tooltip"
-                          data-bs-placement="top"
-                          title="すべて既読にする"
-                          id="mark_all"
-                          ><i class="icon-base ti tabler-mail-opened text-heading"></i
-                        ></a>
+                      </ul>
+                      <!-- Filters (自部署 / 他部署 only on the 案件 tab) -->
+                      <div class="noti-filters" id="notification_filters" role="toolbar" aria-label="通知の絞り込み" data-i18n-title="通知の絞り込み">
+                        <button type="button" class="noti-chip" data-noti-scope="own" aria-pressed="false"><span data-i18n="自部署">自部署</span><span class="noti-chip-count" data-noti-count="own"></span></button>
+                        <button type="button" class="noti-chip" data-noti-scope="other" aria-pressed="false"><span data-i18n="他部署">他部署</span><span class="noti-chip-count" data-noti-count="other"></span></button>
+                        <span class="noti-chip-sep" aria-hidden="true"></span>
+                        <button type="button" class="noti-chip" data-noti-toggle="unread" aria-pressed="false"><span data-i18n="未読">未読</span><span class="noti-chip-count" data-noti-count="all"></span></button>
+                        <button type="button" class="noti-chip noti-chip-important" data-noti-toggle="important" aria-pressed="false"><span data-i18n="重要">重要</span><span class="noti-chip-count" data-noti-count="important"></span></button>
                       </div>
                       <div class="tab-content p-0 scrollable-container">
                         <div
@@ -700,13 +753,20 @@
                         </div>
                       </div>
                     </li>
-                    <!-- <li class="border-top">
-                      <div class="d-grid p-4">
-                        <a class="btn btn-primary btn-sm d-flex" href="javascript:void(0);">
-                          <small class="align-middle" data-i18n="すべての通知を表示">すべての通知を表示</small>
-                        </a>
+                    <!-- 通知設定 -->
+                    <li id="notification_settings_panel">
+                      <div class="d-flex align-items-center px-3 py-2 border-bottom">
+                        <button type="button" class="btn btn-icon btn-text-secondary rounded-pill me-1" id="notification_settings_back" aria-label="戻る" data-i18n-title="戻る">
+                          <i class="icon-base ti tabler-chevron-left"></i>
+                        </button>
+                        <h6 class="mb-0 me-auto" data-i18n="通知設定">通知設定</h6>
                       </div>
-                    </li> -->
+                      <div class="px-3 py-2 small text-body" data-i18n="「受け取る」をオフにした種類は通知されません。「重要」にした種類は背景色で強調表示されます。">
+                        「受け取る」をオフにした種類は通知されません。「重要」にした種類は背景色で強調表示されます。
+                      </div>
+                      <div class="noti-settings-table" id="notification_settings_rows"></div>
+                      <div class="px-3 py-2 border-top small" id="notification_settings_status" role="status" aria-live="polite"></div>
+                    </li>
                   </ul>
                 </li>
                 <!--/ Notification -->

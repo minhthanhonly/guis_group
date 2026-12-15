@@ -212,6 +212,7 @@ CREATE TABLE IF NOT EXISTS `notification` (
     `project_id` INT DEFAULT NULL,
     `task_id` INT DEFAULT NULL,
     `request_id` INT DEFAULT NULL,
+    `source_department_id` INT DEFAULT NULL,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX (`event`),
     INDEX (`project_id`),
@@ -225,9 +226,21 @@ CREATE TABLE IF NOT EXISTS `notification_user` (
     `user_id` VARCHAR(64) NOT NULL,
     `is_read` TINYINT(1) DEFAULT 0,
     `read_at` DATETIME DEFAULT NULL,
+    `is_important` TINYINT(1) NOT NULL DEFAULT 0,
     PRIMARY KEY (`notification_id`, `user_id`),
+    INDEX `idx_nu_user_read` (`user_id`, `is_read`, `notification_id`),
     FOREIGN KEY (`notification_id`) REFERENCES `notification`(`id`) ON DELETE CASCADE,
     INDEX (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Bảng notification_user_settings: 通知設定 theo user (NULL = mặc định)
+CREATE TABLE IF NOT EXISTS `notification_user_settings` (
+    `user_id` VARCHAR(64) NOT NULL,
+    `event_group` VARCHAR(32) NOT NULL,
+    `enabled` TINYINT(1) NULL DEFAULT NULL,
+    `important` TINYINT(1) NULL DEFAULT NULL,
+    `updated_at` DATETIME NULL DEFAULT NULL,
+    PRIMARY KEY (`user_id`, `event_group`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Task Links table (for Gantt chart dependencies)
