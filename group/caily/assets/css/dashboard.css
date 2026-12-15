@@ -48,7 +48,7 @@
 .dash-grid-even { grid-template-columns: minmax(0, 1fr); }
 .dash-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .dash-col .card-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem .75rem; }
-.dash-col .card-header > a { flex: none; font-size: .875rem; }
+.dash-col .card-header > a { flex: none; }
 .dash-col .card-title { font-size: 1.0625rem; font-weight: 600; }
 .dash-col .card-body,
 .dash .modal-body { position: relative; }

@@ -153,7 +153,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
         <section v-if="showWork" class="card" id="dash-tasks">
           <div class="card-header">
             <h5 class="card-title mb-0">{{ t('対応が必要なタスク') }}</h5>
-            <a v-if="work.data" :href="root + 'project/task_overview.php'">{{ t('すべて見る') }}</a>
+            <a class="btn btn-sm btn-primary" v-if="work.data" :href="root + 'project/task_overview.php'">{{ t('すべて見る') }}</a>
           </div>
           <dash-state :state="work" :empty="!work.data || !work.data.tasks.items.length" :empty-text="t('担当しているタスクはありません')" :t="t" @retry="loadWork">
             <table class="table dash-table">
@@ -173,7 +173,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
         <section v-if="showWork" class="card" id="dash-deadlines">
           <div class="card-header">
             <h5 class="card-title mb-0">{{ t('直近の納期') }} <small class="text-body-secondary">{{ t('7日以内') }}</small></h5>
-            <a v-if="work.data" :href="root + 'project/'">{{ t('案件一覧') }}</a>
+            <a class="btn btn-sm btn-primary" v-if="work.data" :href="root + 'project/'">{{ t('案件一覧') }}</a>
           </div>
           <dash-state :state="work" :empty="!work.data || !work.data.deadlines.items.length" :empty-text="t('7日以内に納期がある担当案件はありません')" :t="t" @retry="loadWork">
             <table class="table dash-table">
@@ -209,7 +209,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
         <section v-if="showRecent" class="card" id="dash-recent">
           <div class="card-header">
             <h5 class="card-title mb-0">{{ t('最近の申請') }}</h5>
-            <a :href="root + 'form/index.php'">{{ t('もっと見る') }}</a>
+            <a class="btn btn-sm btn-primary" :href="root + 'form/index.php'">{{ t('もっと見る') }}</a>
           </div>
           <dash-state :state="recent" :empty="false" :t="t" @retry="loadRecent">
             <ul class="dash-list">
@@ -236,7 +236,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
         <section class="card">
           <div class="card-header">
             <h5 class="card-title mb-0">{{ t('お知らせ') }}</h5>
-            <a href="<?=$root?>forum/index.php">{{ t('もっと見る') }}</a>
+            <a class="btn btn-sm btn-primary" href="<?=$root?>forum/index.php">{{ t('もっと見る') }}</a>
           </div>
           <div class="card-body" v-pre>
             <ul class="dash-list">
@@ -255,7 +255,7 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
         <section v-if="showPending" class="card" id="dash-pending">
           <div class="card-header">
             <h5 class="card-title mb-0">{{ t('承認待ち') }} <span v-if="pending.data && !pending.error" class="badge rounded-pill bg-danger ms-1">{{ pending.data.total }}</span></h5>
-            <a :href="pendingUrl">{{ t('もっと見る') }}</a>
+            <a class="btn btn-sm btn-primary" :href="pendingUrl">{{ t('もっと見る') }}</a>
           </div>
           <dash-state :state="pending" :empty="false" :t="t" @retry="loadPending">
             <ul class="dash-list">
