@@ -3376,12 +3376,12 @@ var projectTable;
                                 '<div class="form-check">' +
                                     '<input class="form-check-input" type="radio" name="projectListPresetDialogVisibility" id="projectListPresetDialogPublic" value="public">' +
                                     '<label class="form-check-label" for="projectListPresetDialogPublic"><i class="fa fa-users me-1 text-muted"></i>' + t('公開') +
-                                        ' <span class="small text-muted">（' + t('部署のメンバー全員が使用できます') + '）</span></label>' +
+                                        '<span class="d-block small text-muted">' + t('部署のメンバー全員が使用できます') + '</span></label>' +
                                 '</div>' +
                                 '<div class="form-check">' +
                                     '<input class="form-check-input" type="radio" name="projectListPresetDialogVisibility" id="projectListPresetDialogPrivate" value="private">' +
                                     '<label class="form-check-label" for="projectListPresetDialogPrivate"><i class="fa fa-lock me-1 text-muted"></i>' + t('非公開') +
-                                        ' <span class="small text-muted">（' + t('自分だけが使用できます') + '）</span></label>' +
+                                        '<span class="d-block small text-muted">' + t('自分だけが使用できます') + '</span></label>' +
                                 '</div>' +
                             '</div>' +
                         '</div>' +
@@ -3442,7 +3442,7 @@ var projectTable;
         var preset = getProjectListPresetTarget();
         var fail = function(err) {
             var msg = (err && err.response && err.response.data && err.response.data.message) || (err && err.message) || translateText('保存に失敗しました');
-            showProjectListError(msg);
+            showProjectListError(translateText(msg)); // server messages are Japanese keys of the locale files
         };
         if (action === 'save-new') {
             // snapshot now: the table must not change between the click and the dialog's 保存
@@ -10387,6 +10387,8 @@ var projectTable;
         if (colVisMenu) window.applyDataI18n(colVisMenu);
         var toolsRow = document.getElementById('projectListColumnToolsRow');
         if (toolsRow) window.applyDataI18n(toolsRow);
+        var presetMount = document.getElementById('projectListPresetMount'); // 表示プリセット (injected menu)
+        if (presetMount) window.applyDataI18n(presetMount);
         var resetMenu = document.getElementById('projectListColumnResetDropdown');
         if (resetMenu) {
             var resetWrap = resetMenu.closest('.project-list-column-reset-tools');

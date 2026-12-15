@@ -1,7 +1,7 @@
 <?php
-define('APP_VERSION', '2.3.83');
+define('APP_VERSION', '2.3.84');
 define('CACHE_VERSION', APP_VERSION);
-define('PROJECT_CACHE_VERSION', '1.7.96');
+define('PROJECT_CACHE_VERSION', '1.7.97');
 define('STATS_CACHE_VERSION', '1.0.45');
 
 //セッションバージョン (変更すると全ユーザーがログアウトされます)
