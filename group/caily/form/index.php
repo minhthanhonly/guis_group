@@ -840,11 +840,9 @@ const app = createApp({
     },
     async updatePendingCountForTab(type) {
       try {
-        const statusParam = (this.currentUserRole === 'administrator' || this.currentUserIsSoumu)
-          ? 'pending,approved'
-          : 'pending';
+        // badge: the server picks the requests by role, same as the menu badge
         const params = new URLSearchParams({
-          status: statusParam,
+          badge: '1',
           page: 1,
           per_page: 1
         });

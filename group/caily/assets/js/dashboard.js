@@ -162,6 +162,8 @@
         return {
           root: config.root || '/',
           canApprove: !!config.canApprove,
+          isSoumu: !!config.isSoumu,
+          soumuUrl: (config.root || '/') + 'form/index.php?status=approved&tab=all',
           pendingUrl: (config.root || '/') + 'form/index.php?status=pending&tab=all&assigned_approver=1',
           showRequests: !!config.showRequests,
           showWork: !!config.showWork,
@@ -170,6 +172,7 @@
           translationRevision: 0,
           work: loadable(),
           pending: loadable(),
+          soumu: loadable(),
           recent: loadable(),
           mine: loadable(),
           weather: loadable(),
@@ -200,6 +203,10 @@
         /** Only with at least one request to approve; a failed load stays visible so it can be retried. */
         showPending() {
           return this.canApprove && (this.pending.error || !!(this.pending.data && this.pending.data.total > 0));
+        },
+        /** 総務 only: approved requests waiting for them, as counted by the menu badge. */
+        showSoumu() {
+          return this.isSoumu && (this.soumu.error || !!(this.soumu.data && this.soumu.data.total > 0));
         },
         /** Only with at least one request; a failed load stays visible so it can be retried. */
         showRecent() {
@@ -247,6 +254,7 @@
         }
         if (this.showWork) this.loadWork();
         if (this.canApprove) this.loadPending();
+        if (this.isSoumu) this.loadSoumu();
         this.startWeather();
         if (this.showRequests) this.loadRecent();
         if (this.showRequests && !this.canApprove) this.loadMine();
@@ -326,6 +334,10 @@
           const self = this;
           // assigned_approver: administrators and 総務 could see everybody's; show only their own to approve
           return this.load(this.pending, function () { return self.requests({ approval_queue: 1, assigned_approver: 1, status: 'pending' }); });
+        },
+        loadSoumu() {
+          const self = this;
+          return this.load(this.soumu, function () { return self.requests({ badge: 1 }); });
         },
         loadRecent() {
           const self = this;

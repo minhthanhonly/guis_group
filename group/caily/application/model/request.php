@@ -128,6 +128,22 @@ class Request extends ApplicationModel {
         return !empty($u['is_soumu']) && (string)$u['is_soumu'] === '1';
     }
 
+    /**
+     * SQL: đơn mới cần user hiện tại xử lý (badge ở menu và ở nav của form/index.php).
+     * 総務: 承認済（総務対応待ち）, kể cả khi cũng có quyền duyệt; admin/approver: 申請中 được chỉ định duyệt;
+     * user thường: đơn 申請中 của mình.
+     */
+    private function sqlPendingBadge($userid) {
+        if ($this->currentUserIsSoumu()) {
+            return "status = 'approved'";
+        }
+        $isAdmin = !empty($_SESSION['authority']) && $_SESSION['authority'] === 'administrator';
+        if ($isAdmin || $this->currentUserCanApproveRequests()) {
+            return "status = 'pending' AND " . $this->sqlDesignatedApproverOnly($userid);
+        }
+        return "status = 'pending' AND user_id = '" . $this->quote($userid) . "'";
+    }
+
     private function approverUserIdsFromPost($postKey = 'approver_user_id') {
         if (!array_key_exists($postKey, $_POST)) {
             return null;
@@ -737,6 +753,10 @@ class Request extends ApplicationModel {
         if ($canViewAll && !empty($_GET['assigned_approver'])) {
             $where[] = $this->sqlDesignatedApproverOnly($currentUserid);
         }
+        // badge=1: chỉ đơn được tính vào badge số đơn mới
+        if (!empty($_GET['badge'])) {
+            $where[] = $this->sqlPendingBadge($currentUserid);
+        }
         if (!empty($_GET['status'])) {
             $statusesParam = trim((string)$_GET['status']);
             $statuses = array_values(array_filter(array_map('trim', explode(',', $statusesParam))));
@@ -933,31 +953,12 @@ class Request extends ApplicationModel {
         return $result;
     }
 
-    // Số đơn cần xử lý hiển thị badge menu
-    // admin/総務: pending + 承認済（総務対応待ち）; approver: pending được chỉ định; user thường: đơn pending của mình
+    // Số đơn cần xử lý hiển thị badge menu (điều kiện: sqlPendingBadge)
     function countPendingBadge() {
         if (empty($_SESSION['userid'])) {
             return 0;
         }
-        $userid = $_SESSION['userid'];
-        $isAdmin = !empty($_SESSION['authority']) && $_SESSION['authority'] === 'administrator';
-        $isSoumu = $this->currentUserIsSoumu();
-        $canViewAll = $isAdmin || $isSoumu;
-        $where = [];
-        if ($canViewAll) {
-            $where[] = "status IN ('pending', 'approved')";
-        } else {
-            $where[] = "status = 'pending'";
-        }
-        if ($canViewAll) {
-            // tất cả đơn trong phạm vi trên
-        } elseif ($this->currentUserCanApproveRequests()) {
-            $where[] = $this->sqlDesignatedApproverOnly($userid);
-        } else {
-            $where[] = "user_id = '" . $this->quote($userid) . "'";
-        }
-        $whereSql = 'WHERE ' . implode(' AND ', $where);
-        $row = $this->fetchOne("SELECT COUNT(*) AS cnt FROM {$this->table} $whereSql");
+        $row = $this->fetchOne("SELECT COUNT(*) AS cnt FROM {$this->table} WHERE " . $this->sqlPendingBadge($_SESSION['userid']));
         return $row ? (int)$row['cnt'] : 0;
     }
 

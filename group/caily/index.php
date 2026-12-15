@@ -258,6 +258,18 @@ $has_checked_out = !in_array(trim((string)($hash['timecard']['timecard_close'] ?
         </section>
         <?php } ?>
 
+        <section v-if="showSoumu" class="card" id="dash-soumu">
+          <div class="card-header">
+            <h5 class="card-title mb-0">{{ t('承認済（総務対応待ち）') }} <span v-if="soumu.data && !soumu.error" class="badge rounded-pill bg-danger ms-1">{{ soumu.data.total }}</span></h5>
+            <a class="btn btn-sm btn-primary" :href="soumuUrl">{{ t('もっと見る') }}</a>
+          </div>
+          <dash-state :state="soumu" :empty="false" :t="t" @retry="loadSoumu">
+            <ul class="dash-list">
+              <li v-for="req in soumu.data.items" :key="req.id"><a class="dash-grow" :href="requestUrl(req.id)">{{ t(requestLabels[req.type] || req.type) }}</a><span class="dash-meta">{{ req.user_realname || req.user_id }}<br>{{ formatDate(req.created_at) }}</span></li>
+            </ul>
+          </dash-state>
+        </section>
+
         <section v-if="showPending" class="card" id="dash-pending">
           <div class="card-header">
             <h5 class="card-title mb-0">{{ t('承認待ち') }} <span v-if="pending.data && !pending.error" class="badge rounded-pill bg-danger ms-1">{{ pending.data.total }}</span></h5>
@@ -525,6 +537,7 @@ $view->footing();
   window.DASHBOARD = <?= json_encode(array(
     'root' => $root,
     'canApprove' => (string)$_SESSION['group'] !== '7' && $can_approve_requests,
+    'isSoumu' => (string)$_SESSION['group'] !== '7' && $is_soumu_user,
     'showRequests' => (string)$_SESSION['group'] !== '7',
     'showWork' => $show_work,
     'showStatistics' => $show_statistics,
