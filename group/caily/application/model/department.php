@@ -1373,9 +1373,12 @@ class Department extends ApplicationModel {
     // A preset is a named snapshot of the 案件一覧 table: columns (visibility / order / widths),
     // filters and sort — the same JSON as 列設定をエクスポート. Every member can use and create
     // presets; only the creator or an administrator can overwrite or delete one.
+    // visibility: 'public' (公開: every member of the department) or 'private' (非公開: only its creator).
 
     const PROJECT_LIST_PRESET_NAME_MAX = 50;
     const PROJECT_LIST_PRESET_CONFIG_MAX_BYTES = 200000;
+    const PROJECT_LIST_PRESET_PUBLIC = 'public';
+    const PROJECT_LIST_PRESET_PRIVATE = 'private';
 
     private function projectListPresetsTable() {
         return 'department_project_list_presets';
@@ -1394,6 +1397,17 @@ class Department extends ApplicationModel {
                 . "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" . $this->quote($table) . "'"
             );
             if (!empty($row['cnt'])) {
+                // tables created before 公開/非公開 existed: add the column (existing presets stay public)
+                $col = $this->fetchOne(
+                    "SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS "
+                    . "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" . $this->quote($table) . "' AND COLUMN_NAME = 'visibility'"
+                );
+                if (empty($col['cnt'])) {
+                    $this->query(
+                        "ALTER TABLE `{$table}` ADD COLUMN `visibility` VARCHAR(10) NOT NULL DEFAULT 'public' "
+                        . "COMMENT 'public: 部署内公開 / private: 作成者のみ' AFTER `config`"
+                    );
+                }
                 return;
             }
             $this->query(
@@ -1402,6 +1416,7 @@ class Department extends ApplicationModel {
                 . "`department_id` INT NOT NULL,"
                 . "`name` VARCHAR(100) NOT NULL,"
                 . "`config` MEDIUMTEXT NOT NULL COMMENT 'JSON: visibility/order/widths/filters',"
+                . "`visibility` VARCHAR(10) NOT NULL DEFAULT 'public' COMMENT 'public: 部署内公開 / private: 作成者のみ',"
                 . "`created_by` VARCHAR(50) NULL DEFAULT NULL COMMENT 'userid',"
                 . "`updated_by` VARCHAR(50) NULL DEFAULT NULL COMMENT 'userid',"
                 . "`created_at` DATETIME NULL DEFAULT NULL,"
@@ -1429,6 +1444,20 @@ class Department extends ApplicationModel {
         }
         $uid = $this->currentUseridForPresets();
         return $uid !== '' && isset($row['created_by']) && (string) $row['created_by'] === $uid;
+    }
+
+    /** 'private' stays private; anything else (missing, unknown) is public. */
+    private function normalizeProjectListPresetVisibility($value) {
+        return $value === self::PROJECT_LIST_PRESET_PRIVATE ? self::PROJECT_LIST_PRESET_PRIVATE : self::PROJECT_LIST_PRESET_PUBLIC;
+    }
+
+    /** SQL condition: presets the current user may see — public ones, and their own private ones. */
+    private function projectListPresetVisibleSql() {
+        return sprintf(
+            "(visibility <> '%s' OR created_by = '%s')",
+            self::PROJECT_LIST_PRESET_PRIVATE,
+            $this->quote($this->currentUseridForPresets())
+        );
     }
 
     /** Preset name: trimmed, single-line, at most PROJECT_LIST_PRESET_NAME_MAX characters. */
@@ -1472,6 +1501,7 @@ class Department extends ApplicationModel {
             'id' => intval($row['id']),
             'department_id' => intval($row['department_id']),
             'name' => (string) $row['name'],
+            'visibility' => $this->normalizeProjectListPresetVisibility(isset($row['visibility']) ? $row['visibility'] : ''),
             'created_by' => isset($row['created_by']) ? (string) $row['created_by'] : '',
             'created_by_name' => isset($row['created_by_name']) ? (string) $row['created_by_name'] : '',
             'updated_at' => isset($row['updated_at']) ? $row['updated_at'] : null,
@@ -1483,7 +1513,7 @@ class Department extends ApplicationModel {
         return $item;
     }
 
-    /** GET department_id → the department's presets (name order), each with its config. */
+    /** GET department_id → the department's presets the user may see (name order), each with its config. */
     function listProjectListPresets() {
         $departmentId = isset($_GET['department_id']) ? intval($_GET['department_id'])
             : (isset($_POST['department_id']) ? intval($_POST['department_id']) : 0);
@@ -1492,12 +1522,13 @@ class Department extends ApplicationModel {
         }
         $this->ensureProjectListPresetsTable();
         $rows = (array) $this->fetchAll(sprintf(
-            "SELECT id, department_id, name, config, created_by, updated_at
+            "SELECT id, department_id, name, config, visibility, created_by, updated_at
              FROM %s
-             WHERE department_id = %d
+             WHERE department_id = %d AND %s
              ORDER BY name ASC, id ASC",
             $this->projectListPresetsTable(),
-            $departmentId
+            $departmentId,
+            $this->projectListPresetVisibleSql()
         ));
         // creator names in a separate query: no JOIN, so the user table's collation does not matter
         $names = array();
@@ -1530,8 +1561,9 @@ class Department extends ApplicationModel {
     }
 
     /**
-     * POST JSON { department_id, name, config, id? }. Without id: new preset (any member).
-     * With id: overwrite name / config (creator or administrator only).
+     * POST JSON { department_id, name, config, visibility?, id? }. Without id: new preset (any member).
+     * With id: overwrite name / config / visibility (creator or administrator only).
+     * visibility: 'public' | 'private'; omitted on an update keeps the stored one, on a new preset means private (非公開).
      */
     function saveProjectListPreset() {
         $uid = $this->currentUseridForPresets();
@@ -1545,6 +1577,8 @@ class Department extends ApplicationModel {
         $departmentId = isset($data['department_id']) ? intval($data['department_id']) : 0;
         $id = isset($data['id']) ? intval($data['id']) : 0;
         $name = $this->normalizeProjectListPresetName(isset($data['name']) ? $data['name'] : '');
+        $hasVisibility = isset($data['visibility']) && is_string($data['visibility']);
+        $visibility = $this->normalizeProjectListPresetVisibility($hasVisibility ? $data['visibility'] : '');
         if ($departmentId <= 0) {
             return array('success' => false, 'message' => '部署を選択してください');
         }
@@ -1563,31 +1597,60 @@ class Department extends ApplicationModel {
         $table = $this->projectListPresetsTable();
         $now = date('Y-m-d H:i:s');
 
-        // the same name twice in one department would be ambiguous in the list
-        $dup = $this->fetchOne(sprintf(
-            "SELECT id FROM %s WHERE department_id = %d AND name = '%s' AND id <> %d LIMIT 1",
-            $table,
-            $departmentId,
-            $this->quote($name),
-            $id
-        ));
-        if ($dup) {
-            return array('success' => false, 'message' => '同じ名前のプリセットがあります');
-        }
-
+        $row = null;
         if ($id > 0) {
-            $row = $this->fetchOne(sprintf("SELECT id, department_id, created_by FROM %s WHERE id = %d LIMIT 1", $table, $id));
+            $row = $this->fetchOne(sprintf(
+                "SELECT id, department_id, visibility, created_by FROM %s WHERE id = %d AND %s LIMIT 1",
+                $table,
+                $id,
+                $this->projectListPresetVisibleSql()
+            ));
             if (!$row || intval($row['department_id']) !== $departmentId) {
                 return array('success' => false, 'message' => 'プリセットが見つかりません');
             }
             if (!$this->canManageProjectListPreset($row)) {
                 return array('success' => false, 'message' => '作成者または管理者のみ変更できます', 'http_status' => 403);
             }
+        }
+        // visibility after this save, and whose list a 非公開 preset sits in
+        $finalVisibility = $hasVisibility ? $visibility
+            : ($row ? $this->normalizeProjectListPresetVisibility(isset($row['visibility']) ? $row['visibility'] : '') : self::PROJECT_LIST_PRESET_PRIVATE);
+        $owner = ($row && isset($row['created_by']) && $row['created_by'] !== '') ? (string) $row['created_by'] : $uid;
+
+        // No member may see two presets with the same name. A member sees the 公開 presets and their own
+        // 非公開 ones, so: a 公開 preset's name is unique in the whole department; a 非公開 preset's name is
+        // unique among the 公開 presets and its owner's presets.
+        $dupScope = $finalVisibility === self::PROJECT_LIST_PRESET_PUBLIC ? '1 = 1' : sprintf(
+            "(visibility <> '%s' OR created_by = '%s')",
+            self::PROJECT_LIST_PRESET_PRIVATE,
+            $this->quote($owner)
+        );
+        $dup = $this->fetchOne(sprintf(
+            "SELECT id, visibility, created_by FROM %s WHERE department_id = %d AND name = '%s' AND id <> %d AND %s LIMIT 1",
+            $table,
+            $departmentId,
+            $this->quote($name),
+            $id,
+            $dupScope
+        ));
+        if ($dup) {
+            $hiddenFromUser = $this->normalizeProjectListPresetVisibility(isset($dup['visibility']) ? $dup['visibility'] : '') === self::PROJECT_LIST_PRESET_PRIVATE
+                && (string) $dup['created_by'] !== $uid;
+            return array(
+                'success' => false,
+                'message' => $hiddenFromUser
+                    ? '同じ名前のプリセットがあります（他のメンバーの非公開プリセット）。別の名前にしてください'
+                    : '同じ名前のプリセットがあります',
+            );
+        }
+
+        if ($id > 0) {
             $this->query(sprintf(
-                "UPDATE %s SET name = '%s', config = '%s', updated_by = '%s', updated_at = '%s' WHERE id = %d",
+                "UPDATE %s SET name = '%s', config = '%s'%s, updated_by = '%s', updated_at = '%s' WHERE id = %d",
                 $table,
                 $this->quote($name),
                 $this->quote($payload),
+                $hasVisibility ? ", visibility = '" . $this->quote($visibility) . "'" : '',
                 $this->quote($uid),
                 $now,
                 $id
@@ -1596,22 +1659,24 @@ class Department extends ApplicationModel {
         }
 
         $this->query(sprintf(
-            "INSERT INTO %s (department_id, name, config, created_by, updated_by, created_at, updated_at)
-             VALUES (%d, '%s', '%s', '%s', '%s', '%s', '%s')",
+            "INSERT INTO %s (department_id, name, config, visibility, created_by, updated_by, created_at, updated_at)
+             VALUES (%d, '%s', '%s', '%s', '%s', '%s', '%s', '%s')",
             $table,
             $departmentId,
             $this->quote($name),
             $this->quote($payload),
+            $this->quote($finalVisibility),
             $this->quote($uid),
             $this->quote($uid),
             $now,
             $now
         ));
         $row = $this->fetchOne(sprintf(
-            "SELECT id FROM %s WHERE department_id = %d AND name = '%s' ORDER BY id DESC LIMIT 1",
+            "SELECT id FROM %s WHERE department_id = %d AND name = '%s' AND created_by = '%s' ORDER BY id DESC LIMIT 1",
             $table,
             $departmentId,
-            $this->quote($name)
+            $this->quote($name),
+            $this->quote($uid)
         ));
         if (!$row) {
             return array('success' => false, 'message' => '登録に失敗しました。');
@@ -1631,7 +1696,12 @@ class Department extends ApplicationModel {
         }
         $this->ensureProjectListPresetsTable();
         $table = $this->projectListPresetsTable();
-        $row = $this->fetchOne(sprintf("SELECT id, created_by FROM %s WHERE id = %d LIMIT 1", $table, $id));
+        $row = $this->fetchOne(sprintf(
+            "SELECT id, created_by FROM %s WHERE id = %d AND %s LIMIT 1",
+            $table,
+            $id,
+            $this->projectListPresetVisibleSql()
+        ));
         if (!$row) {
             return array('success' => false, 'message' => 'プリセットが見つかりません');
         }

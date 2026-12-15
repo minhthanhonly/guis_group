@@ -3188,7 +3188,7 @@ var projectTable;
         var $sel = $('#projectListPresetSelect');
         if (!$sel.length || !$sel.val()) return;
         projectListPresetState.lastId = String($sel.val());
-        $sel.val('');
+        $sel.val('').trigger('change.select2'); // redraw Select2 only; a plain 'change' would apply the preset
         setProjectListPresetSelectedId(projectListPresetState.departmentId, '');
         refreshProjectListPresetMenu();
     }
@@ -3217,17 +3217,71 @@ var projectTable;
         if (projectListPresetState.lastId && !findProjectListPreset(projectListPresetState.lastId)) {
             projectListPresetState.lastId = '';
         }
-        var html = '<option value="">' + escapeHtmlForNote(translateText('プリセットを選択')) + '</option>';
+        // option text = the name only (Select2 searches it); the 公開/非公開 badge comes from data-visibility
+        var html = '<option value=""></option>';
         projectListPresetState.presets.forEach(function(p) {
             var by = p.created_by_name ? '（' + p.created_by_name + '）' : '';
-            html += '<option value="' + escapeHtmlForNote(String(p.id)) + '" title="' + escapeHtmlForNote(p.name + by) + '">'
+            html += '<option value="' + escapeHtmlForNote(String(p.id)) + '"'
+                + ' data-visibility="' + (isProjectListPresetPrivate(p) ? 'private' : 'public') + '"'
+                + ' title="' + escapeHtmlForNote(getProjectListPresetVisibilityLabel(p) + ' ' + p.name + by) + '">'
                 + escapeHtmlForNote(p.name) + '</option>';
         });
-        $sel.html(html).val(selected);
+        $sel.html(html).val(selected).trigger('change.select2');
         refreshProjectListPresetMenu();
     }
 
-    /** 上書き / 名前変更 / 削除 only for the selected preset's creator or an administrator */
+    /** Badge shown before a preset name in the Select2 list and selection. */
+    function buildProjectListPresetBadge(isPrivate) {
+        return $('<span class="badge me-1"></span>')
+            .addClass(isPrivate ? 'bg-secondary' : 'bg-success')
+            .append($('<i class="fa me-1" aria-hidden="true"></i>').addClass(isPrivate ? 'fa-lock' : 'fa-users'))
+            .append(document.createTextNode(translateText(isPrivate ? '非公開' : '公開')));
+    }
+
+    function formatProjectListPresetOption(item) {
+        if (!item.id || !item.element) return item.text; // placeholder
+        var isPrivate = item.element.getAttribute('data-visibility') === 'private';
+        return $('<span class="d-inline-flex align-items-center text-truncate" style="max-width:100%;"></span>')
+            .append(buildProjectListPresetBadge(isPrivate))
+            .append($('<span class="text-truncate"></span>').text(item.text));
+    }
+
+    function initProjectListPresetSelect2() {
+        var $sel = $('#projectListPresetSelect');
+        if (!$sel.length || !$.fn.select2 || $sel.data('select2')) return;
+        $sel.select2({
+            placeholder: translateText('プリセットを選択'),
+            allowClear: true,
+            width: '100%',
+            minimumResultsForSearch: 8,
+            templateResult: formatProjectListPresetOption,
+            templateSelection: formatProjectListPresetOption,
+            language: { noResults: function() { return translateText('プリセットがありません'); } }
+        });
+        // fill the preset area (#projectListPresetMount has a fixed width) next to the icon and the save menu
+        $sel.next('.select2-container').css({ flex: '1 1 auto', minWidth: 0 });
+        // the page's `.select2-dropdown { width: 300px !important }` would push this right-edge
+        // dropdown off screen: match the box width instead
+        // (after Select2 has positioned it: it rewrites the inline width on open)
+        $sel.on('select2:open', function() {
+            setTimeout(function() {
+                var s2 = $sel.data('select2');
+                var dd = s2 && s2.$dropdown ? s2.$dropdown.find('.select2-dropdown')[0] : null;
+                if (dd) dd.style.setProperty('width', $sel.next('.select2-container').outerWidth() + 'px', 'important');
+            }, 0);
+        });
+    }
+
+    /** 'private' (非公開: only its creator sees it) or 'public' (公開: the whole department) */
+    function isProjectListPresetPrivate(preset) {
+        return !!(preset && preset.visibility === 'private');
+    }
+
+    function getProjectListPresetVisibilityLabel(preset) {
+        return '[' + translateText(isProjectListPresetPrivate(preset) ? '非公開' : '公開') + ']';
+    }
+
+    /** 上書き / 編集 / 削除 only for the selected preset's creator or an administrator */
     function refreshProjectListPresetMenu() {
         var preset = getProjectListPresetTarget();
         var canManage = !!(preset && (preset.can_manage === true || String(preset.can_manage) === '1'));
@@ -3235,7 +3289,7 @@ var projectTable;
             .prop('disabled', !canManage)
             .attr('title', preset && !canManage ? translateText('作成者または管理者のみ変更できます') : null);
         // show which preset these items act on
-        $('#projectListPresetMenuTarget').text(preset ? preset.name : '').toggleClass('d-none', !preset);
+        $('#projectListPresetMenuTarget').text(preset ? getProjectListPresetVisibilityLabel(preset) + ' ' + preset.name : '').toggleClass('d-none', !preset);
     }
 
     function loadProjectListPresets(departmentId) {
@@ -3298,15 +3352,85 @@ var projectTable;
         });
     }
 
-    function askProjectListPresetName(defaultName) {
-        var name = window.prompt(translateText('プリセット名'), defaultName || '');
-        if (name === null) return null;
-        name = String(name).replace(/\s+/g, ' ').trim();
-        if (!name) {
-            showProjectListError(translateText('プリセット名を入力してください'));
-            return null;
-        }
-        return name;
+    /** Modal (created once) asking the preset name and 公開/非公開. */
+    function ensureProjectListPresetDialog() {
+        var $modal = $('#projectListPresetDialog');
+        if ($modal.length) return $modal;
+        var t = function(s) { return escapeHtmlForNote(translateText(s)); };
+        $modal = $(
+            '<div class="modal fade" id="projectListPresetDialog" tabindex="-1" aria-labelledby="projectListPresetDialogTitle" aria-hidden="true">' +
+                '<div class="modal-dialog modal-dialog-centered">' +
+                    '<form class="modal-content" id="projectListPresetDialogForm" novalidate>' +
+                        '<div class="modal-header">' +
+                            '<h5 class="modal-title" id="projectListPresetDialogTitle"></h5>' +
+                            '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>' +
+                        '</div>' +
+                        '<div class="modal-body">' +
+                            '<div class="mb-3">' +
+                                '<label class="form-label" for="projectListPresetDialogName">' + t('プリセット名') + '</label>' +
+                                '<input type="text" class="form-control" id="projectListPresetDialogName" maxlength="50" autocomplete="off">' +
+                                '<div class="invalid-feedback">' + t('プリセット名を入力してください') + '</div>' +
+                            '</div>' +
+                            '<div>' +
+                                '<div class="form-label mb-1">' + t('公開範囲') + '</div>' +
+                                '<div class="form-check">' +
+                                    '<input class="form-check-input" type="radio" name="projectListPresetDialogVisibility" id="projectListPresetDialogPublic" value="public">' +
+                                    '<label class="form-check-label" for="projectListPresetDialogPublic"><i class="fa fa-users me-1 text-muted"></i>' + t('公開') +
+                                        ' <span class="small text-muted">（' + t('部署のメンバー全員が使用できます') + '）</span></label>' +
+                                '</div>' +
+                                '<div class="form-check">' +
+                                    '<input class="form-check-input" type="radio" name="projectListPresetDialogVisibility" id="projectListPresetDialogPrivate" value="private">' +
+                                    '<label class="form-check-label" for="projectListPresetDialogPrivate"><i class="fa fa-lock me-1 text-muted"></i>' + t('非公開') +
+                                        ' <span class="small text-muted">（' + t('自分だけが使用できます') + '）</span></label>' +
+                                '</div>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div class="modal-footer">' +
+                            '<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">' + t('キャンセル') + '</button>' +
+                            '<button type="submit" class="btn btn-primary">' + t('保存') + '</button>' +
+                        '</div>' +
+                    '</form>' +
+                '</div>' +
+            '</div>'
+        );
+        $('body').append($modal);
+        return $modal;
+    }
+
+    /**
+     * Ask name and visibility. Resolves { name, visibility }, or null when cancelled.
+     * options: { title, name, visibility }
+     */
+    function askProjectListPresetSettings(options) {
+        options = options || {};
+        var $modal = ensureProjectListPresetDialog();
+        var modalEl = $modal[0];
+        var $name = $modal.find('#projectListPresetDialogName');
+        $modal.find('#projectListPresetDialogTitle').text(options.title || translateText('プリセット'));
+        $name.val(options.name || '').removeClass('is-invalid');
+        // default 非公開: only an explicit 'public' preselects 公開
+        $modal.find(options.visibility === 'public' ? '#projectListPresetDialogPublic' : '#projectListPresetDialogPrivate').prop('checked', true);
+        return new Promise(function(resolve) {
+            var result = null;
+            var $form = $modal.find('#projectListPresetDialogForm');
+            $form.off('submit.plPreset').on('submit.plPreset', function(e) {
+                e.preventDefault();
+                var name = String($name.val() || '').replace(/\s+/g, ' ').trim();
+                if (!name) {
+                    $name.addClass('is-invalid').trigger('focus');
+                    return;
+                }
+                result = {
+                    name: name,
+                    visibility: $modal.find('input[name="projectListPresetDialogVisibility"]:checked').val() === 'private' ? 'private' : 'public'
+                };
+                bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            });
+            $name.off('input.plPreset').on('input.plPreset', function() { $name.removeClass('is-invalid'); });
+            $modal.off('shown.bs.modal.plPreset').one('shown.bs.modal.plPreset', function() { $name.trigger('focus').trigger('select'); });
+            $modal.off('hidden.bs.modal.plPreset').one('hidden.bs.modal.plPreset', function() { resolve(result); });
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        });
     }
 
     function handleProjectListPresetAction(action) {
@@ -3321,14 +3445,18 @@ var projectTable;
             showProjectListError(msg);
         };
         if (action === 'save-new') {
-            var name = askProjectListPresetName('');
-            if (!name) return;
-            postProjectListPreset({ department_id: depId, name: name, config: buildProjectColumnConfigExport(depId) })
-                .then(function(data) {
-                    setProjectListPresetSelectedId(depId, data.id);
-                    projectListPresetState.lastId = String(data.id);
-                    if (typeof showMessage === 'function') showMessage(translateText('プリセットを保存しました') + '：' + name);
-                    return loadProjectListPresets(depId);
+            // snapshot now: the table must not change between the click and the dialog's 保存
+            var newConfig = buildProjectColumnConfigExport(depId);
+            askProjectListPresetSettings({ title: translateText('新しいプリセットとして保存'), name: '', visibility: 'private' })
+                .then(function(settings) {
+                    if (!settings) return;
+                    return postProjectListPreset({ department_id: depId, name: settings.name, visibility: settings.visibility, config: newConfig })
+                        .then(function(data) {
+                            setProjectListPresetSelectedId(depId, data.id);
+                            projectListPresetState.lastId = String(data.id);
+                            if (typeof showMessage === 'function') showMessage(translateText('プリセットを保存しました') + '：' + settings.name);
+                            return loadProjectListPresets(depId);
+                        });
                 })
                 .catch(fail);
             return;
@@ -3347,10 +3475,17 @@ var projectTable;
                 })
                 .catch(fail);
         } else if (action === 'rename') {
-            var newName = askProjectListPresetName(preset.name);
-            if (!newName || newName === preset.name) return;
-            postProjectListPreset({ department_id: depId, id: preset.id, name: newName, config: preset.config })
-                .then(function() { return loadProjectListPresets(depId); })
+            // 編集: name and 公開/非公開 (the saved columns / filters stay as they are)
+            var oldVisibility = isProjectListPresetPrivate(preset) ? 'private' : 'public';
+            askProjectListPresetSettings({ title: translateText('プリセットを編集'), name: preset.name, visibility: oldVisibility })
+                .then(function(settings) {
+                    if (!settings || (settings.name === preset.name && settings.visibility === oldVisibility)) return;
+                    return postProjectListPreset({ department_id: depId, id: preset.id, name: settings.name, visibility: settings.visibility, config: preset.config })
+                        .then(function() {
+                            if (typeof showMessage === 'function') showMessage(translateText('プリセットを更新しました') + '：' + settings.name);
+                            return loadProjectListPresets(depId);
+                        });
+                })
                 .catch(fail);
         } else if (action === 'delete') {
             if (!window.confirm(translateText('プリセットを削除しますか？') + '\n(' + preset.name + ')')) return;
@@ -3375,7 +3510,7 @@ var projectTable;
             var html = '' +
                 '<div class="d-flex align-items-center gap-1 project-list-preset-bar">' +
                     '<i class="fa fa-bookmark text-muted" aria-hidden="true"></i>' +
-                    '<select class="form-select form-select-sm" id="projectListPresetSelect" style="width:auto;max-width:200px;" aria-label="' + escapeHtmlForNote(translateText('表示プリセット')) + '"></select>' +
+                    '<select class="form-select form-select-sm" id="projectListPresetSelect" style="width:100%;" aria-label="' + escapeHtmlForNote(translateText('表示プリセット')) + '"></select>' +
                     '<div class="dropdown">' +
                         '<button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="projectListPresetMenuBtn" data-bs-toggle="dropdown" aria-expanded="false" title="' + escapeHtmlForNote(translateText('プリセットの保存・管理')) + '">' +
                             '<i class="fa fa-save"></i>' +
@@ -3385,12 +3520,13 @@ var projectTable;
                             '<li><hr class="dropdown-divider"></li>' +
                             '<li><h6 class="dropdown-header text-truncate d-none" id="projectListPresetMenuTarget" style="max-width:260px;"></h6></li>' +
                             '<li><button type="button" class="dropdown-item" data-pl-preset="overwrite"><i class="fa fa-sync-alt me-2"></i><span data-i18n="選択中のプリセットを上書き保存">選択中のプリセットを上書き保存</span></button></li>' +
-                            '<li><button type="button" class="dropdown-item" data-pl-preset="rename"><i class="fa fa-pen me-2"></i><span data-i18n="プリセット名を変更">プリセット名を変更</span></button></li>' +
+                            '<li><button type="button" class="dropdown-item" data-pl-preset="rename"><i class="fa fa-pen me-2"></i><span data-i18n="プリセットを編集（名前・公開範囲）">プリセットを編集（名前・公開範囲）</span></button></li>' +
                             '<li><button type="button" class="dropdown-item text-danger" data-pl-preset="delete"><i class="fa fa-trash me-2"></i><span data-i18n="プリセットを削除">プリセットを削除</span></button></li>' +
                         '</ul>' +
                     '</div>' +
                 '</div>';
             $mount.html(html);
+            initProjectListPresetSelect2();
             $mount.on('change', '#projectListPresetSelect', function() {
                 applyProjectListPreset($(this).val());
             });

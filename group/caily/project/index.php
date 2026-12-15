@@ -190,22 +190,23 @@ if($_SESSION['show_project'] == 0){
                     </div>
                 </form>
 
-                <div class="d-flex align-items-center gap-2 mb-2 mt-4">
-                    <select class="form-select form-select-sm w-auto" id="statusSelectMode"
+                <!-- status filter row: wraps as whole groups; labels never break inside a button -->
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2 mt-4 project-status-filter-row">
+                    <select class="form-select form-select-sm w-auto flex-shrink-0" id="statusSelectMode"
                             :title="translateLabel('選択モード')"
                             :value="statusSelectMode" @change="setStatusSelectMode($event.target.value)">
                         <option value="single" data-i18n="単一選択">単一選択</option>
                         <option value="multiple" data-i18n="複数選択">複数選択</option>
                     </select>
-                    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="statusSelectAll"
+                    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap flex-shrink-0" id="statusSelectAll"
                             v-show="!allStatusesSelected" @click="selectAllProjectStatusFilter">
                         <span data-i18n="すべて選択">すべて選択</span>
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="statusDeselectAll"
+                    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap flex-shrink-0" id="statusDeselectAll"
                             v-show="allStatusesSelected" @click="clearProjectStatusFilter">
                         <span data-i18n="すべて解除">すべて解除</span>
                     </button>
-                    <div class="btn-group flex-wrap">
+                    <div class="btn-group flex-wrap status-filter-group">
                         <button 
                             v-for="status in visibleStatuses" 
                             :key="status.key"
@@ -222,19 +223,21 @@ if($_SESSION['show_project'] == 0){
                             <span v-show="isStatusFilterSelected(status)" class="active-indicator"></span>
                         </button>
                     </div>
-                   
-                    <button class="btn btn-sm btn-outline-primary" id="filterReset" type="button">
-                        <i class="fa fa-undo me-1"></i><span data-i18n="リセット">リセット</span>
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="projectFilterResetPrefsBtn"
-                            data-bs-toggle="offcanvas" data-bs-target="#offcanvasProjectFilterResetPrefs"
-                            aria-controls="offcanvasProjectFilterResetPrefs" :title="translateLabel('フィルター設定')">
-                        <i class="fa fa-sliders-h me-1"></i><span data-i18n="フィルター設定">フィルター設定</span>
+                    <!-- actions: kept together on the right; the group moves to its own line when the row is full -->
+                    <div class="d-flex align-items-center gap-2 ms-auto flex-shrink-0">
+                        <button class="btn btn-sm btn-outline-primary text-nowrap" id="filterReset" type="button">
+                            <i class="fa fa-undo me-1"></i><span data-i18n="リセット">リセット</span>
                         </button>
-                    <span id="projectFilterKeepOnResetTourTarget"></span>
-                    <button type="button" class="btn btn-sm btn-success" id="projectExportExcelBtn" :disabled="!selectedDepartment || loading" @click="exportProjectListExcel" :title="translateLabel('Excel出力')">
-                        <i class="fa fa-file-excel me-1"></i><span data-i18n="Excel出力">Excel出力</span>
-                    </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="projectFilterResetPrefsBtn"
+                                data-bs-toggle="offcanvas" data-bs-target="#offcanvasProjectFilterResetPrefs"
+                                aria-controls="offcanvasProjectFilterResetPrefs" :title="translateLabel('フィルター設定')">
+                            <i class="fa fa-sliders-h me-1"></i><span data-i18n="フィルター設定">フィルター設定</span>
+                        </button>
+                        <span id="projectFilterKeepOnResetTourTarget"></span>
+                        <button type="button" class="btn btn-sm btn-success text-nowrap" id="projectExportExcelBtn" :disabled="!selectedDepartment || loading" @click="exportProjectListExcel" :title="translateLabel('Excel出力')">
+                            <i class="fa fa-file-excel me-1"></i><span data-i18n="Excel出力">Excel出力</span>
+                        </button>
+                    </div>
                 </div>
                 <div class="d-flex align-items-center gap-2 mt-6">
                     <div class="form-check d-flex align-items-center">
@@ -278,7 +281,8 @@ if($_SESSION['show_project'] == 0){
                     <i class="fa fa-info-circle me-1 text-info"></i><span data-i18n="列見出しの右端をドラッグして列幅を変更できます。">列見出しの右端をドラッグして列幅を変更できます。</span>
                 </span>
             </p>
-            <div id="projectListPresetMount" class="ms-auto" v-show="selectedDepartment"></div>
+            <!-- fixed width: with the page zoom the browser under-measures the Select2 box, so the area is not sized from its content -->
+            <div id="projectListPresetMount" class="ms-auto flex-shrink-0" style="width:290px;max-width:100%;" v-show="selectedDepartment"></div>
             </div>
             <div id="projectListColumnToolsRow" class="d-flex justify-content-end align-items-center gap-2 mb-1 flex-wrap" v-show="selectedDepartment">
                 <div class="form-check form-switch mb-0 text-nowrap" id="noteDisplayOneLineTourTarget">
@@ -1573,6 +1577,16 @@ body:not(.project-notes-one-line) #projectTable .note-more-lines-icon,
 .status-filter-btn {
     position: relative;
     overflow: visible;
+}
+
+/* status buttons: natural width, one-line labels (Bootstrap's .btn-group > .btn { flex: 1 1 auto }
+   stretched the buttons of a wrapped second line, e.g. 完了 / 一時停止 / 中止) */
+.status-filter-group {
+    min-width: 0;
+}
+.status-filter-group > .status-filter-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
 }
 
 .status-filter-btn::after {
