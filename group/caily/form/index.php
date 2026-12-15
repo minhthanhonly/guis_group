@@ -1386,6 +1386,10 @@ const app = createApp({
     if (statusParam && ['pending', 'approved', 'rejected', 'completed', 'draft'].includes(statusParam)) {
       this.statusFilter = statusParam;
     }
+    // Link from 承認待ち on the home page
+    if (params.get('assigned_approver') === '1') {
+      this.filterAssignedApprover = true;
+    }
     const tabParam = params.get('tab');
     if (tabParam && this.visibleTabs.some(t => t.type === tabParam)) {
       this.currentTab = tabParam;

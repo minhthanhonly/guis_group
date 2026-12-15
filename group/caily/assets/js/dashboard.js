@@ -162,7 +162,7 @@
         return {
           root: config.root || '/',
           canApprove: !!config.canApprove,
-          pendingUrl: (config.root || '/') + 'form/index.php?status=pending&tab=all',
+          pendingUrl: (config.root || '/') + 'form/index.php?status=pending&tab=all&assigned_approver=1',
           showRequests: !!config.showRequests,
           showWork: !!config.showWork,
           showStatistics: !!config.showStatistics,
@@ -324,7 +324,8 @@
         },
         loadPending() {
           const self = this;
-          return this.load(this.pending, function () { return self.requests({ approval_queue: 1, status: 'pending' }); });
+          // assigned_approver: administrators and 総務 could see everybody's; show only their own to approve
+          return this.load(this.pending, function () { return self.requests({ approval_queue: 1, assigned_approver: 1, status: 'pending' }); });
         },
         loadRecent() {
           const self = this;

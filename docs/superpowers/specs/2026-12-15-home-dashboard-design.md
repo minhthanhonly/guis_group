@@ -44,7 +44,7 @@ Khung 天気予報 ở cuối cột phụ: hiện tại, theo giờ đến hết
 
 ## Quy tắc tính
 
-Khung 承認待ち chỉ tính đơn ở trạng thái 申請中, không gồm 承認済（総務対応待ち）. Không có đơn nào thì ẩn khung.
+Khung 承認待ち chỉ tính đơn ở trạng thái 申請中 chỉ định chính user đó duyệt (kể cả admin và 総務), không gồm 承認済（総務対応待ち）. Không có đơn nào thì ẩn khung.
 
 Máy chủ tính theo giờ Asia/Tokyo. Giá trị không có giờ (00:00) tính là hết ngày đó **(đề xuất)**.
 
