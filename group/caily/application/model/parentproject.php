@@ -342,6 +342,27 @@ class ParentProject extends ApplicationModel {
         );
     }
 
+    /** Reject new links to disabled customers, but allow historical links to be saved unchanged. */
+    private function hasNewInactiveCustomers($items, $customerId, array $existing = array()) {
+        $requestedIds = is_array($items) ? array_column($items, 'customer_id') : array($customerId);
+        $existingIds = isset($existing['customers']) && is_array($existing['customers'])
+            ? array_column($existing['customers'], 'customer_id') : array();
+        if (!empty($existing['customer_id'])) {
+            $existingIds[] = $existing['customer_id'];
+        }
+        $newIds = array_unique(array_diff(array_map('intval', $requestedIds), array_map('intval', $existingIds)));
+        $newIds = array_filter($newIds, function ($id) { return $id > 0; });
+        if (empty($newIds)) {
+            return false;
+        }
+        $disabled = $this->fetchOne(sprintf(
+            "SELECT id FROM %scustomer WHERE status = 0 AND id IN (%s) LIMIT 1",
+            DB_PREFIX,
+            implode(',', $newIds)
+        ));
+        return !empty($disabled['id']);
+    }
+
     private function replaceParentProjectCustomers($parentProjectId, array $rows) {
         $parentProjectId = intval($parentProjectId);
         if ($parentProjectId <= 0) {
@@ -1026,6 +1047,10 @@ class ParentProject extends ApplicationModel {
         // Customer list (optional): the primary customer drives the four mirror columns
         $customerSave = null;
         $customerItems = $this->parseCustomersPayload(isset($_POST['customers']) ? $_POST['customers'] : null);
+        if ($this->hasNewInactiveCustomers($customerItems, $data['customer_id'])) {
+            $message = '無効な顧客は新規登録できません。有効な顧客を選択してください。';
+            return ['status' => 'error', 'message' => $message, 'error' => $message];
+        }
         if ($customerItems !== null) {
             $customerSave = $this->resolveCustomersForSave($customerItems);
             if ($customerSave === null) {
@@ -1246,6 +1271,10 @@ class ParentProject extends ApplicationModel {
         // Without it, only a customer_id sent by the client is synced into the list.
         $customerSave = null;
         $customerItems = $this->parseCustomersPayload(isset($_POST['customers']) ? $_POST['customers'] : null);
+        if ($this->hasNewInactiveCustomers($customerItems, $data['customer_id'], $old)) {
+            $message = '無効な顧客は新規登録できません。有効な顧客を選択してください。';
+            return ['status' => 'error', 'message' => $message, 'error' => $message];
+        }
         if ($customerItems !== null) {
             $customerSave = $this->resolveCustomersForSave($customerItems);
             if ($customerSave === null) {

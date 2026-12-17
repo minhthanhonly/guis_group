@@ -1155,12 +1155,9 @@ createApp({
         async applyCopiedCustomers(data) {
             const source = data || {};
             if (Array.isArray(source.customers) && source.customers.length > 0) {
-                this.setCustomerListFromServer(source.customers);
+                await this.setCopiedCustomerList(source.customers);
             } else if (source.customer_id) {
-                const customer = await this.fetchCustomerMasterById(source.customer_id);
-                this.setCustomerListFromServer(customer
-                    ? [{ ...customer, customer_id: customer.id, is_primary: 1 }]
-                    : []);
+                await this.setCopiedCustomerList([{ customer_id: source.customer_id, is_primary: 1 }]);
             } else if (source.company_name || source.contact_name) {
                 this.setCustomerListFromServer([{
                     customer_id: null,
@@ -1305,4 +1302,4 @@ createApp({
             });
         }
     }
-}).mount('#app'); 
+}).mount('#app');

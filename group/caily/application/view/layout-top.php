@@ -326,7 +326,7 @@
           /* 収納 (collapsed) is a desktop state: below 1200px the menu is a drawer opened with the navbar toggle,
              so it must keep its full width and its toggles there. */
           @media (min-width: 1200px) {
-            .layout-menu-collapsed .app-brand .layout-menu-toggle{
+            .layout-menu-collapsed:not(.layout-menu-hover) .app-brand .layout-menu-toggle{
               display: none;
             }
             .layout-menu-collapsed .layout-menu-collapsed-wrapper{

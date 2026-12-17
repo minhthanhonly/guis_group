@@ -416,6 +416,45 @@ class Customer extends ApplicationModel {
         return $hash;
     }
 
+    /** Save from the site's customer forms, without creating a duplicate identity. */
+    private function saveUniqueCustomer(array $data, $id = null) {
+        // Serialize the check and the write across simultaneous add/edit requests.
+        $lockName = hash('sha256', DB_DATABASE . ':' . $this->table . ':customer_save');
+        $lock = $this->fetchOne("SELECT GET_LOCK('{$lockName}', 10) AS locked");
+        if (intval($lock['locked'] ?? 0) !== 1) {
+            throw new Exception('顧客情報の保存処理中です。しばらくしてから再度お試しください。');
+        }
+
+        try {
+            $conditions = [];
+            foreach (['company_name', 'branch', 'name'] as $field) {
+                // Ignore whitespace for comparison only, keeping the original display values.
+                $value = str_replace([' ', '　', "\t", "\n", "\r", "\u{00A0}"], '', (string)($data[$field] ?? ''));
+                $expression = $this->sqlStripSpacesExpr("COALESCE($field, '')");
+                $expression = "REPLACE($expression, '\u{00A0}', '')";
+                $conditions[] = $expression . " = '" . $this->quote($value) . "'";
+            }
+            if ($id !== null) {
+                $conditions[] = 'id <> ' . intval($id);
+            }
+            // Disabled customers are also included so historical entries cannot be duplicated.
+            $existing = $this->fetchOne("SELECT id FROM {$this->table} WHERE " . implode(' AND ', $conditions) . ' LIMIT 1');
+            if (!empty($existing)) {
+                throw new Exception('同じ会社名・支店名・担当者名の顧客が既に登録されています。');
+            }
+
+            return $id === null
+                ? $this->query_insert($data)
+                : $this->query_update($data, ['id' => $id]);
+        } finally {
+            try {
+                $this->fetchOne("SELECT RELEASE_LOCK('{$lockName}') AS released");
+            } catch (Exception $e) {
+                error_log('customer save unlock failed: ' . $e->getMessage());
+            }
+        }
+    }
+
     function add_customer() {
         $hash = array(
             'status' => 'error',
@@ -451,7 +490,7 @@ class Customer extends ApplicationModel {
                 'created_by' => $_SESSION['userid'],
                 'memo' => $_POST['memo']
             );
-            $result = $this->query_insert($data);
+            $result = $this->saveUniqueCustomer($data);
             if ($result) {
                 $hash['status'] = 'success';
                 $hash['message_code'] = 'success';
@@ -485,7 +524,10 @@ class Customer extends ApplicationModel {
             $guis_department = $_POST['guis_department'];
         }
         try {
-            $id = $_GET['id'];
+            $id = intval($_GET['id'] ?? 0);
+            if ($id <= 0) {
+                throw new Exception('顧客の更新に失敗しました。');
+            }
             $data = array(
                 'name' => $_POST['name'],
                 'name_kana' => $_POST['name_kana'],
@@ -509,7 +551,7 @@ class Customer extends ApplicationModel {
                 'updated_by' => $_SESSION['userid'],
                 'memo' => $_POST['memo']
             );
-            $result = $this->query_update($data, ['id' => $id]);
+            $result = $this->saveUniqueCustomer($data, $id);
             if ($result) {
                 $hash['status'] = 'success';
                 $hash['message_code'] = 'success';
@@ -522,44 +564,65 @@ class Customer extends ApplicationModel {
         return $hash;
     }
 
+    /** Count distinct non-deleted buildings where the customer is primary or additionally linked. */
+    private function getCustomerBuildingCounts($customerId = null) {
+        $parentTable = DB_PREFIX . 'parent_projects';
+        $linkTable = DB_PREFIX . 'parent_project_customers';
+        $primaryId = "CAST(SUBSTRING_INDEX(p.customer_id, ',', 1) AS UNSIGNED)";
+        $primaryFilter = $customerId === null ? '' : ' AND ' . $primaryId . ' = ' . intval($customerId);
+        $references = "SELECT {$primaryId} AS customer_id, p.id AS building_id
+            FROM {$parentTable} p
+            WHERE (p.status IS NULL OR p.status != 'deleted')
+            AND {$primaryId} > 0" . $primaryFilter;
+
+        // Older installations may not have the multi-customer link table yet.
+        $table = $this->fetchOne("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.TABLES
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" . $this->quote($linkTable) . "'");
+        if (!empty($table['cnt'])) {
+            $references .= " UNION ALL SELECT l.customer_id, p.id AS building_id
+                FROM {$linkTable} l INNER JOIN {$parentTable} p ON p.id = l.parent_project_id
+                WHERE (p.status IS NULL OR p.status != 'deleted')"
+                . ($customerId === null ? '' : ' AND l.customer_id = ' . intval($customerId));
+        }
+
+        $rows = $this->fetchAll("SELECT customer_id, COUNT(DISTINCT building_id) AS building_count
+            FROM ({$references}) refs GROUP BY customer_id");
+        $counts = array();
+        foreach ($rows as $row) {
+            $counts[intval($row['customer_id'])] = intval($row['building_count']);
+        }
+        return $counts;
+    }
+
     function delete_customer() {
+        return $this->deleteCustomerById(isset($_GET['id']) ? $_GET['id'] : null);
+    }
+
+    /** Reuse exactly the same reference protection for individual and bulk deletion. */
+    private function deleteCustomerById($id) {
         $hash = array(
             'status' => 'error',
             'message_code' => 'error',
         );
         try {
-            $id = $_GET['id'];
-            // Check if customer is referenced by parent projects (order projects)
-            $query = sprintf(
-                "SELECT COUNT(*) as count 
-                FROM " . DB_PREFIX . "parent_projects 
-                WHERE customer_id = %d 
-                AND (status IS NULL OR status != 'deleted')",
-                intval($id)
-            );
-            $result = $this->fetchOne($query);
-            
-            if ($result['count'] > 0) {
-                throw new Exception('この顧客は案件で使用中のため削除できません。');
+            $id = filter_var($id, FILTER_VALIDATE_INT, array('options' => array('min_range' => 1)));
+            if ($id === false) {
+                throw new Exception('顧客IDが無効です。');
             }
-            // Also referenced as a (non-primary) customer in a parent project's customer list?
-            $linkedCount = 0;
-            try {
-                $linked = $this->fetchOne(sprintf(
-                    "SELECT COUNT(*) as count
-                    FROM " . DB_PREFIX . "parent_project_customers l
-                    INNER JOIN " . DB_PREFIX . "parent_projects p ON p.id = l.parent_project_id
-                    WHERE l.customer_id = %d
-                    AND (p.status IS NULL OR p.status != 'deleted')",
-                    intval($id)
-                ));
-                $linkedCount = isset($linked['count']) ? intval($linked['count']) : 0;
-            } catch (Exception $e) {
-                // Link table not created yet: nothing can reference the customer through it
-                $linkedCount = 0;
+            $counts = $this->getCustomerBuildingCounts($id);
+            $buildingCount = isset($counts[intval($id)]) ? $counts[intval($id)] : 0;
+            $hash['building_count'] = $buildingCount;
+            if ($buildingCount > 0) {
+                throw new Exception('この顧客は建物' . $buildingCount . '件で使用中のため削除できません。');
             }
-            if ($linkedCount > 0) {
-                throw new Exception('この顧客は案件で使用中のため削除できません。');
+            // Projects can have their own customer independent of the building's customer list.
+            $projects = $this->fetchOne("SELECT COUNT(*) AS cnt FROM " . DB_PREFIX . "projects
+                WHERE CAST(SUBSTRING_INDEX(customer_id, ',', 1) AS UNSIGNED) = " . $id . "
+                AND (status IS NULL OR status != 'deleted')");
+            $projectCount = isset($projects['cnt']) ? intval($projects['cnt']) : 0;
+            $hash['project_count'] = $projectCount;
+            if ($projectCount > 0) {
+                throw new Exception('この顧客は案件' . $projectCount . '件で使用中のため削除できません。');
             }
             $result = $this->query_delete(['id' => $id]);
             if ($result) {
@@ -572,6 +635,41 @@ class Customer extends ApplicationModel {
             $hash['message_code'] = $e->getMessage();
         }
         return $hash;
+    }
+
+    /** Process a bounded batch; never delete a row that the individual endpoint would reject. */
+    function bulk_delete_customers() {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            return ['status' => 'error', 'message_code' => 'POSTリクエストが必要です。'];
+        }
+        $ids = isset($_POST['ids']) && is_string($_POST['ids']) ? json_decode($_POST['ids'], true) : null;
+        if (!is_array($ids) || count($ids) === 0 || count($ids) > 100 || array_keys($ids) !== range(0, count($ids) - 1)) {
+            return ['status' => 'error', 'message_code' => '削除対象の顧客を1～100件選択してください。'];
+        }
+        $validIds = array();
+        foreach ($ids as $id) {
+            // Validate the complete request before deleting anything.
+            if ((!is_int($id) && !is_string($id)) || filter_var($id, FILTER_VALIDATE_INT, array('options' => array('min_range' => 1))) === false) {
+                return ['status' => 'error', 'message_code' => '顧客IDが無効です。'];
+            }
+            $validIds[intval($id)] = intval($id);
+        }
+
+        $deleted = array();
+        $blocked = array();
+        $failed = array();
+        foreach ($validIds as $id) {
+            $result = $this->deleteCustomerById($id);
+            if ($result['status'] === 'success') {
+                $deleted[] = $id;
+            } elseif (!empty($result['building_count']) || !empty($result['project_count'])) {
+                $blocked[] = array('id' => $id, 'building_count' => $result['building_count'] ?? 0,
+                    'project_count' => $result['project_count'] ?? 0, 'message_code' => $result['message_code']);
+            } else {
+                $failed[] = array('id' => $id, 'message_code' => $result['message_code']);
+            }
+        }
+        return ['status' => 'success', 'deleted_ids' => $deleted, 'blocked' => $blocked, 'failed' => $failed];
     }
 
     function get() {
@@ -640,6 +738,14 @@ class Customer extends ApplicationModel {
             }
 
             $result = $this->fetchAll($query);
+            if (isset($_GET['include_building_count']) && (string) $_GET['include_building_count'] === '1') {
+                $counts = $this->getCustomerBuildingCounts();
+                foreach ($result as &$customer) {
+                    $customer['building_count'] = isset($counts[intval($customer['id'])])
+                        ? $counts[intval($customer['id'])] : 0;
+                }
+                unset($customer);
+            }
             $hash['status'] = 'success';
             $hash['message_code'] = 'success';
             $hash['data'] = $result ? $result : array();
@@ -1168,4 +1274,4 @@ class Customer extends ApplicationModel {
         );
         return $this->fetchAll($query);
     }
-} 
+}

@@ -315,9 +315,9 @@
                     }
                     this.editingParentProject = project;
                     if (src && Array.isArray(src.customers) && src.customers.length > 0) {
-                        this.setCustomerListFromServer(src.customers);
+                        await this.setCopiedCustomerList(src.customers);
                     } else if (src && (src.customer_id || src.company_name || src.contact_name)) {
-                        this.setCustomerListFromServer([{
+                        await this.setCopiedCustomerList([{
                             customer_id: src.customer_id || null,
                             is_primary: 1,
                             company_name: src.company_name || '',

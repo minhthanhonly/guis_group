@@ -52,6 +52,12 @@ $view->heading('顧客情報');
                                             リセット
                                         </button>
                                     </div>
+                                    <div class="col-md-auto">
+                                        <button type="button" class="btn btn-sm btn-outline-danger" @click="deleteSelectedCustomers"
+                                            :disabled="bulkDeleting || selectedVisibleCustomers.length === 0">
+                                            <i class="icon-base ti tabler-trash me-1"></i>{{ bulkDeleting ? '削除中...' : '一括削除' }} ({{ selectedVisibleCustomers.length }}件)
+                                        </button>
+                                    </div>
                                     <div class="col-md-auto ms-md-auto text-muted small pb-1">
                                         {{ filteredCustomers.length }} / {{ customerListDenominator }} 件
                                         <span v-if="isGlobalCustomerSearch" class="text-primary ms-1">(全部署)</span>
@@ -62,32 +68,34 @@ $view->heading('顧客情報');
                         <div class="table-responsive" id="customerTable">
                             <table class="table table-hover customer-list-table">
                                 <colgroup>
+                                <col style="width: 42px">
                                 <col style="width: 180px">
                                 <col style="width: 90px">
                                 <col style="width: 110px">
-                                <col style="width: 110px">
                                 <col style="width: 100px">
                                 <col style="width: 120px">
-                                <col style="width: 120px">
                                 <col style="width: 200px">
-                                <col style="width: 140px">
+                                <col style="width: 85px">
                                 <col style="width: 180px">
+                                <col style="width: 75px">
                                 <col style="width: 110px">
                                 </colgroup>
                                 <thead>
                                     <tr>
+                                        <th class="text-center">
+                                            <input type="checkbox" class="form-check-input m-0 customer-select-all" aria-label="表示中の顧客をすべて選択"
+                                                :checked="allVisibleCustomersSelected" :indeterminate.prop="someVisibleCustomersSelected"
+                                                :disabled="bulkDeleting || filteredCustomers.length === 0" @change="toggleAllCustomers($event.target.checked)">
+                                        </th>
                                         <th>会社名</th>
                                         <th>支店名</th>
                                         <th>担当者名</th>
-                                        <!-- <th>敬称</th> -->
-                                        <th>担当部署</th>
                                         <th>役職</th>
                                         <th>電話番号</th>
-                                        <th>携帯</th>
                                         <th>メールアドレス</th>
-                                        <th>自社担当部署名</th>
-                                        <!-- <th>住所</th> -->
+                                        <th class="text-center">建物数</th>
                                         <th>メモ</th>
+                                        <th class="text-center">状況</th>
                                         <th>操作</th>
                                     </tr>
                                 </thead>
@@ -99,25 +107,28 @@ $view->heading('顧客情報');
                                                 : (departmentCustomers.length === 0 ? '顧客がありません' : '条件に一致する顧客がありません') }}
                                         </td>
                                     </tr>
-                                    <tr v-for="customer in filteredCustomers" :key="customer.id" :class="{ 'bg-label-success': lastEditCustomer && lastEditCustomer.id === customer.id }">
+                                    <tr v-for="customer in filteredCustomers" :key="customer.id" :class="{ 'bg-label-success': lastEditCustomer && String(lastEditCustomer.id) === String(customer.id) }">
+                                        <td class="text-center">
+                                            <input type="checkbox" class="form-check-input m-0" :aria-label="customer.name + 'を選択'"
+                                                v-model="selectedCustomerIds" :value="String(customer.id)" :disabled="bulkDeleting">
+                                        </td>
                                         <td>{{ customer.company_name }}</td>
                                         <td>{{ customer.branch }}</td>
                                         <td class="text-nowrap">{{ customer.name }}</td>
-                                        <!-- <td>{{ customer.title }}</td> -->
-                                        <td>{{ customer.department }}</td>
                                         <td class="text-nowrap">{{ customer.position }}</td>
                                         <td class="text-nowrap">{{ customer.tel }}</td>
-                                        <td class="text-nowrap">{{ customer.phone }}</td>
                                         <td>{{ customer.email }}</td>
-                                        <td>{{ formatGuisDepartmentNames(customer) }}</td>
-                                        <!-- <td>{{ customer.zip }} {{ customer.address1 }} {{ customer.address2 }}</td> -->
+                                        <td class="text-center text-nowrap">{{ customer.building_count }}</td>
                                         <td><div class="customer-memo-cell" :title="customer.memo">{{ customer.memo }}</div></td>
+                                        <td class="text-center text-nowrap">
+                                            <span class="badge" :class="String(customer.status) === '0' ? 'bg-label-danger' : 'bg-label-success'">{{ String(customer.status) === '0' ? '無効' : '有効' }}</span>
+                                        </td>
                                         <td>
                                             <div class="btn-group btn-group-sm">
-                                                <button class="btn btn-outline-primary" @click="editCustomer(customer)">
+                                                <button class="btn btn-outline-primary" @click="editCustomer(customer)" :disabled="bulkDeleting">
                                                     <i class="icon-base ti tabler-edit"></i>
                                                 </button>
-                                                <button class="btn btn-outline-danger" @click="deleteCustomer(customer)">
+                                                <button class="btn btn-outline-danger" @click="deleteCustomer(customer)" :disabled="bulkDeleting">
                                                     <i class="icon-base ti tabler-trash"></i>
                                                 </button>
                                             </div>
@@ -256,19 +267,42 @@ $view->heading('顧客情報');
         </div>
     </div>
 <style>
-    #customerTable {
+    #customerTable, .customer-sticky-header {
        font-size: 0.875rem;
     }
     /* 列幅を固定してデータ量で列が伸縮・崩れないようにする */
     #customerTable .customer-list-table {
         table-layout: fixed;
         width: 100%;
-        min-width: 1460px;
+        min-width: 1292px;
     }
-    #customerTable .customer-list-table th {
+    #customerTable .customer-list-table th,
+    .customer-sticky-header .customer-list-table th {
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+    }
+    /* A fixed copy is used because the horizontal table-responsive wrapper
+       prevents a native sticky thead from following the page scroll. */
+    .customer-sticky-header {
+        display: none;
+        position: fixed;
+        z-index: 1002;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        background: var(--bs-paper-bg, var(--bs-body-bg, #fff));
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+    }
+    .customer-sticky-header::-webkit-scrollbar {
+        display: none;
+    }
+    .customer-sticky-header .customer-list-table {
+        table-layout: fixed;
+        margin-bottom: 0;
+    }
+    .customer-sticky-header .customer-list-table th {
+        background-color: var(--bs-paper-bg, var(--bs-body-bg, #fff));
     }
     #customerTable .customer-list-table td {
         overflow-wrap: anywhere;
@@ -291,6 +325,107 @@ $view->footing();
         const { createApp } = Vue;
         
         const OTHER_DEPARTMENT = { id: 'other', name: 'その他', isOther: true };
+        const CUSTOMER_SELECTED_DEPARTMENT_KEY = 'customerSelectedDepartment';
+        let customerStickyHeader = null;
+
+        function setupCustomerStickyHeader() {
+            const container = document.getElementById('customerTable');
+            const table = container && container.querySelector('table.customer-list-table');
+            const thead = table && table.tHead;
+            if (!thead) return { refresh() {}, cleanup() {} };
+
+            const navbar = document.querySelector('.layout-navbar');
+            const wrap = document.createElement('div');
+            wrap.className = 'customer-sticky-header';
+            wrap.setAttribute('aria-hidden', 'true');
+            const stickyTable = table.cloneNode(false);
+            wrap.appendChild(stickyTable);
+            document.body.appendChild(wrap);
+
+            let frame = null;
+            let signature = '';
+            function update() {
+                frame = null;
+                const top = navbar ? Math.max(0, Math.ceil(navbar.getBoundingClientRect().bottom)) : 0;
+                const rect = container.getBoundingClientRect();
+                const head = thead.getBoundingClientRect();
+                const tableRect = table.getBoundingClientRect();
+                if (!head.height || !container.clientWidth || head.top >= top || tableRect.bottom <= top + head.height) {
+                    wrap.style.display = 'none';
+                    return;
+                }
+
+                const widths = Array.from(thead.querySelectorAll('th'), (cell) => cell.getBoundingClientRect().width);
+                const nextSignature = [tableRect.width, ...widths].join(',');
+                if (signature !== nextSignature) {
+                    const colgroup = document.createElement('colgroup');
+                    for (const width of widths) {
+                        const col = document.createElement('col');
+                        col.style.width = width + 'px';
+                        colgroup.appendChild(col);
+                    }
+                    stickyTable.replaceChildren(colgroup, thead.cloneNode(true));
+                    stickyTable.style.width = tableRect.width + 'px';
+                    stickyTable.style.minWidth = tableRect.width + 'px';
+                    signature = nextSignature;
+                }
+                // The cloned checkbox is not managed by Vue: synchronize its live properties.
+                const sourceCheckbox = thead.querySelector('.customer-select-all');
+                const stickyCheckbox = stickyTable.querySelector('.customer-select-all');
+                if (sourceCheckbox && stickyCheckbox) {
+                    stickyCheckbox.checked = sourceCheckbox.checked;
+                    stickyCheckbox.indeterminate = sourceCheckbox.indeterminate;
+                    stickyCheckbox.disabled = sourceCheckbox.disabled;
+                    stickyCheckbox.tabIndex = -1;
+                }
+                wrap.style.top = top + 'px';
+                wrap.style.left = (rect.left + container.clientLeft) + 'px';
+                wrap.style.width = container.clientWidth + 'px';
+                wrap.style.display = 'block';
+                if (Math.abs(wrap.scrollLeft - container.scrollLeft) > 0.5) {
+                    wrap.scrollLeft = container.scrollLeft;
+                }
+            }
+            function scheduleUpdate() {
+                if (frame === null) frame = requestAnimationFrame(update);
+            }
+            function syncFromHeader() {
+                if (wrap.style.display === 'block' && Math.abs(container.scrollLeft - wrap.scrollLeft) > 0.5) {
+                    container.scrollLeft = wrap.scrollLeft;
+                }
+            }
+
+            // Capture scroll events from the page and nested layout containers, not just window.
+            window.addEventListener('scroll', scheduleUpdate, true);
+            window.addEventListener('resize', scheduleUpdate);
+            wrap.addEventListener('scroll', syncFromHeader, { passive: true });
+            wrap.addEventListener('change', (event) => {
+                if (!event.target.matches('.customer-select-all')) return;
+                const sourceCheckbox = thead.querySelector('.customer-select-all');
+                if (sourceCheckbox && !sourceCheckbox.disabled) {
+                    sourceCheckbox.checked = event.target.checked;
+                    sourceCheckbox.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                scheduleUpdate();
+            });
+            const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleUpdate) : null;
+            if (observer) {
+                [container, table, navbar, document.getElementById('departmentContent'), document.querySelector('#app > nav')]
+                    .filter(Boolean).forEach((element) => observer.observe(element));
+            }
+            scheduleUpdate();
+
+            return {
+                refresh: scheduleUpdate,
+                cleanup() {
+                    window.removeEventListener('scroll', scheduleUpdate, true);
+                    window.removeEventListener('resize', scheduleUpdate);
+                    if (observer) observer.disconnect();
+                    if (frame !== null) cancelAnimationFrame(frame);
+                    wrap.remove();
+                }
+            };
+        }
 
         createApp({
             data() {
@@ -303,7 +438,10 @@ $view->footing();
                     showDepartmentContent: false,
                     customerSearchKeyword: '',
 
-                    customers: [],
+                    allCustomers: [],
+                    selectedCustomerIds: [],
+                    bulkDeleting: false,
+                    customerListLoadId: 0,
                     editingCustomer: null,
                     lastEditCustomer: null,
                     newCustomer: {
@@ -366,8 +504,30 @@ $view->footing();
                         ? (this.allCustomers || []).length
                         : this.departmentCustomers.length;
                 },
+                selectedVisibleCustomers() {
+                    const selected = new Set(this.selectedCustomerIds.map(String));
+                    return this.filteredCustomers.filter((customer) => selected.has(String(customer.id)));
+                },
+                allVisibleCustomersSelected() {
+                    return this.filteredCustomers.length > 0 && this.selectedVisibleCustomers.length === this.filteredCustomers.length;
+                },
+                someVisibleCustomersSelected() {
+                    return this.selectedVisibleCustomers.length > 0 && !this.allVisibleCustomersSelected;
+                },
+            },
+            watch: {
+                customerSearchKeyword() {
+                    this.selectedCustomerIds = [];
+                },
+                selectedDepartment() {
+                    this.selectedCustomerIds = [];
+                }
             },
             methods: {
+                toggleAllCustomers(checked) {
+                    if (this.bulkDeleting) return;
+                    this.selectedCustomerIds = checked ? this.filteredCustomers.map((customer) => String(customer.id)) : [];
+                },
                 isOtherDepartment(department) {
                     return !!(department && (department.isOther === true || String(department.id) === 'other'));
                 },
@@ -454,7 +614,15 @@ $view->footing();
                         return;
                     }
                     let defaultDepartment = null;
-                    if (this.userDepartments.length > 0) {
+                    try {
+                        const savedDepartmentId = localStorage.getItem(CUSTOMER_SELECTED_DEPARTMENT_KEY);
+                        if (savedDepartmentId !== null) {
+                            defaultDepartment = this.departments.find((d) => String(d.id) === savedDepartmentId);
+                        }
+                    } catch (error) {
+                        console.warn('Unable to restore selected customer department:', error);
+                    }
+                    if (!defaultDepartment && this.userDepartments.length > 0) {
                         const userDeptId = String(this.userDepartments[0].id);
                         defaultDepartment = this.departments.find((d) => String(d.id) === userDeptId);
                     }
@@ -471,24 +639,32 @@ $view->footing();
                     }
                     this.selectedDepartment = department;
                     this.showDepartmentContent = true;
+                    try {
+                        localStorage.setItem(CUSTOMER_SELECTED_DEPARTMENT_KEY, String(department.id));
+                    } catch (error) {
+                        console.warn('Unable to save selected customer department:', error);
+                    }
                     if (options.resetFilters !== false) {
                         this.resetCustomerFilters();
                     }
                 },
 
                 async loadAllCustomers() {
+                    const loadId = ++this.customerListLoadId;
                     try {
-                        const response = await axios.get('/api/index.php?model=customer&method=list_customer&all=1');
+                        const response = await axios.get('/api/index.php?model=customer&method=list_customer&all=1&include_building_count=1');
+                        if (loadId !== this.customerListLoadId) return false;
                         if (response.data.status == 'success' && Array.isArray(response.data.data)) {
                             this.allCustomers = response.data.data.map((customer) => this.normalizeCustomerRow({ ...customer }));
-                        } else {
-                            this.allCustomers = [];
+                            return true;
                         }
+                        showMessage('担当者の読み込みに失敗しました。', true);
                     } catch (error) {
+                        if (loadId !== this.customerListLoadId) return false;
                         console.error('Error loading customers:', error);
-                        this.allCustomers = [];
                         showMessage('担当者の読み込みに失敗しました。', true);
                     }
+                    return false;
                 },
 
                 editCustomer(customer) {
@@ -512,14 +688,29 @@ $view->footing();
                     });
                 },
                 async deleteCustomer(customer) {
-                    if (!confirm('この担当者を削除してもよろしいですか？')) {
+                    if (this.bulkDeleting) return;
+                    const buildingCount = Number(customer.building_count || 0);
+                    if (buildingCount > 0) {
+                        showMessage(`この担当者は建物${buildingCount}件で使用中のため削除できません。`, true);
+                        await this.loadAllCustomers();
+                        return;
+                    }
+                    if (!confirm(`この担当者を削除してもよろしいですか？\n登録建物数：${buildingCount}件`)) {
                         return;
                     }
                     try {
                         const response = await axios.post('/api/index.php?model=customer&method=delete_customer&id=' + customer.id);
                         if (response.data && response.data.status === 'success') {
-                            showMessage('担当者を削除しました。');
-                            this.loadAllCustomers();
+                            // Apply the confirmed deletion immediately and discard any older list request.
+                            this.customerListLoadId++;
+                            this.allCustomers = this.allCustomers.filter((row) => String(row.id) !== String(customer.id));
+                            this.selectedCustomerIds = this.selectedCustomerIds.filter((id) => String(id) !== String(customer.id));
+                            if (this.lastEditCustomer && String(this.lastEditCustomer.id) === String(customer.id)) {
+                                this.lastEditCustomer = null;
+                            }
+                            if (await this.loadAllCustomers()) {
+                                showMessage('担当者を削除しました。');
+                            }
                             return;
                         }
 
@@ -527,12 +718,66 @@ $view->footing();
                             ? response.data.message_code
                             : '担当者の削除に失敗しました。';
                         showMessage(message, true);
+                        // API rechecks references in case another user registered a building after the list loaded.
+                        await this.loadAllCustomers();
                     } catch (error) {
                         console.error('Error deleting customer:', error);
                         const message = error.response && error.response.data && error.response.data.message_code
                             ? error.response.data.message_code
                             : '担当者の削除に失敗しました。';
                         showMessage(message, true);
+                    }
+                },
+                async deleteSelectedCustomers() {
+                    if (this.bulkDeleting || this.selectedVisibleCustomers.length === 0) return;
+                    // Snapshot only the selected rows in the current visible list, never hidden rows.
+                    const ids = [...new Set(this.selectedVisibleCustomers.map((customer) => String(customer.id)))];
+                    if (!confirm(`選択した顧客${ids.length}件を削除しますか？\n建物・案件で使用中の顧客は削除できません。`)) return;
+
+                    this.bulkDeleting = true;
+                    let deletedCount = 0;
+                    let blockedCount = 0;
+                    let failedCount = 0;
+                    let failureMessage = '';
+                    try {
+                        // Each request has a server-side 100-ID limit; large selections are processed in chunks.
+                        for (let offset = 0; offset < ids.length; offset += 100) {
+                            const batch = ids.slice(offset, offset + 100);
+                            const formData = new URLSearchParams({ ids: JSON.stringify(batch) });
+                            try {
+                                const response = await axios.post('/api/index.php?model=customer&method=bulk_delete_customers', formData);
+                                const result = response.data;
+                                if (!result || result.status !== 'success' || !Array.isArray(result.deleted_ids) || !Array.isArray(result.blocked)) {
+                                    throw new Error(result && result.message_code || '一括削除に失敗しました。');
+                                }
+                                const batchIds = new Set(batch);
+                                const deleted = new Set(result.deleted_ids.map(String).filter((id) => batchIds.has(id)));
+                                const blocked = new Set(result.blocked.map((row) => String(row.id)).filter((id) => batchIds.has(id) && !deleted.has(id)));
+                                deletedCount += deleted.size;
+                                blockedCount += blocked.size;
+                                failedCount += batch.length - deleted.size - blocked.size;
+                                if (deleted.size > 0) {
+                                    this.customerListLoadId++;
+                                    this.allCustomers = this.allCustomers.filter((row) => !deleted.has(String(row.id)));
+                                    this.selectedCustomerIds = this.selectedCustomerIds.filter((id) => !deleted.has(String(id)));
+                                    if (this.lastEditCustomer && deleted.has(String(this.lastEditCustomer.id))) {
+                                        this.lastEditCustomer = null;
+                                    }
+                                }
+                            } catch (error) {
+                                console.error('Error deleting selected customers:', error);
+                                failedCount += ids.length - offset;
+                                failureMessage = error.message || '';
+                                // A network error may follow a successful server-side deletion. Stop and reload.
+                                break;
+                            }
+                        }
+                    } finally {
+                        const refreshed = await this.loadAllCustomers();
+                        this.bulkDeleting = false;
+                        const summary = `削除：${deletedCount}件／使用中：${blockedCount}件／失敗・未確認：${failedCount}件`;
+                        showMessage(summary + (failureMessage ? '\n' + failureMessage : '')
+                            + (refreshed ? '' : '\n一覧の再読み込みに失敗しました。'), blockedCount + failedCount > 0 || !refreshed);
                     }
                 },
                 async saveCustomer() {
@@ -560,9 +805,11 @@ $view->footing();
                         this.newCustomer.category_id = 2;
                     }
                     try {
-                        $reponse = null;
-                        if (this.editingCustomer) {
-                            $reponse = await axios.post('/api/index.php?model=customer&method=edit_customer&id=' + this.editingCustomer.id, this.newCustomer,
+                        const editingId = this.editingCustomer ? this.editingCustomer.id : null;
+                        const submittedCustomer = { ...this.newCustomer, guis_department: [...this.newCustomer.guis_department] };
+                        let response;
+                        if (editingId != null) {
+                            response = await axios.post('/api/index.php?model=customer&method=edit_customer&id=' + editingId, submittedCustomer,
                                 {
                                     headers: {
                                         'Content-Type': 'application/x-www-form-urlencoded'
@@ -570,29 +817,39 @@ $view->footing();
                                 }
                             );
                         } else {
-                            $reponse = await axios.post('/api/index.php?model=customer&method=add_customer', this.newCustomer, {
+                            response = await axios.post('/api/index.php?model=customer&method=add_customer', submittedCustomer, {
                                 headers: {
                                     'Content-Type': 'application/x-www-form-urlencoded'
                                 }
                             });
                         }
-                        if ($reponse.data.status == 'success') {
-                            showMessage('担当者を保存しました。');
+                        if (response.data.status == 'success') {
+                            // Reflect the successful save before waiting for building synchronization or reloading.
+                            this.customerListLoadId++;
+                            const savedId = editingId != null ? editingId : response.data.id;
+                            if (savedId != null) {
+                                const previous = this.allCustomers.find((row) => String(row.id) === String(savedId));
+                                const saved = this.normalizeCustomerRow({ building_count: 0, ...previous, ...submittedCustomer, id: savedId });
+                                this.allCustomers = previous
+                                    ? this.allCustomers.map((row) => String(row.id) === String(savedId) ? saved : row)
+                                    : [...this.allCustomers, saved];
+                                this.lastEditCustomer = saved;
+                            }
                             
                             // If editing customer, update all parent projects with the same customer_id
-                            if (this.editingCustomer) {
+                            if (editingId != null) {
                                 try {
                                     const formData = new URLSearchParams();
-                                    formData.append('customer_id', this.editingCustomer.id);
-                                    formData.append('company_name', this.newCustomer.company_name);
-                                    formData.append('branch_name', this.newCustomer.branch);
-                                    formData.append('contact_name', this.newCustomer.name);
+                                    formData.append('customer_id', editingId);
+                                    formData.append('company_name', submittedCustomer.company_name);
+                                    formData.append('branch_name', submittedCustomer.branch);
+                                    formData.append('contact_name', submittedCustomer.name);
                                     
                                     console.log('Updating parent projects for customer:', {
-                                        customer_id: this.editingCustomer.id,
-                                        company_name: this.newCustomer.company_name,
-                                        branch_name: this.newCustomer.branch,
-                                        contact_name: this.newCustomer.name
+                                        customer_id: editingId,
+                                        company_name: submittedCustomer.company_name,
+                                        branch_name: submittedCustomer.branch,
+                                        contact_name: submittedCustomer.name
                                     });
                                     
                                     const updateResponse = await axios.post(`/api/index.php?model=parentproject&method=updateCustomerInfoForAllProjects`, formData, {
@@ -613,15 +870,16 @@ $view->footing();
                                 }
                             }
                             
-                            await this.loadAllCustomers();
                             if (this.selectedDepartment) {
                                 this.showDepartmentContent = true;
                             }
-                            this.lastEditCustomer = this.newCustomer;
                             this.resetCustomerData();
                             $('#customerModal').modal('hide');
+                            if (await this.loadAllCustomers()) {
+                                showMessage('担当者を保存しました。');
+                            }
                         } else {
-                            showMessage($reponse.data.message_code, true);
+                            showMessage(response.data.message_code, true);
                             this.lastEditCustomer = null;
                         }
                     } catch (error) {
@@ -688,6 +946,7 @@ $view->footing();
                 this.selectInitialDepartment();
                 // Initialize select2
                 this.$nextTick(() => {
+                    customerStickyHeader = setupCustomerStickyHeader();
                     const selectElement = $(this.$refs.guisDepartmentSelect);
                     selectElement.select2();
                     selectElement.on('change', (event) => {
@@ -695,6 +954,13 @@ $view->footing();
                         this.newCustomer.guis_department = val ? val : [];
                     });
                 });
+            },
+            updated() {
+                if (customerStickyHeader) customerStickyHeader.refresh();
+            },
+            beforeUnmount() {
+                if (customerStickyHeader) customerStickyHeader.cleanup();
+                customerStickyHeader = null;
             }
         }).mount('#app');
     </script>

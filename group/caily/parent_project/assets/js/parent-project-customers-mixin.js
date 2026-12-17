@@ -147,6 +147,23 @@
                 this.ensureSinglePrimaryCustomer();
                 this.customerListError = '';
             },
+            // Copying a building creates new links, unlike loading an existing building for editing.
+            async setCopiedCustomerList(rows) {
+                const list = Array.isArray(rows) ? rows : [];
+                const eligible = await Promise.all(list.map(async (source) => {
+                    const row = this.normalizeCustomerListRow(source, Number(source.is_primary) === 1);
+                    if (!row.customer_id) return row; // legacy names without a master link
+                    const master = await this.fetchCustomerMasterById(row.customer_id);
+                    return master && String(master.status) !== '0'
+                        ? this.normalizeCustomerListRow(master, Number(row.is_primary) === 1)
+                        : null;
+                }));
+                const customers = eligible.filter(Boolean);
+                this.setCustomerListFromServer(customers);
+                if (customers.length < list.length) {
+                    notify('無効または取得できない顧客はコピーされませんでした。必要に応じて有効な顧客を追加してください。', true);
+                }
+            },
             // Keep parentProject.company_name / branch_name / contact_name / customer_id equal to the primary customer
             // Object whose company_name / branch_name / contact_name / customer_id mirror the primary customer.
             // Hosts that edit the building under another name (index.php quick edit) override this.
@@ -170,6 +187,10 @@
              * @returns {boolean} false when it was already in the list
              */
             addCustomerToList(customer) {
+                if (customer && String(customer.status) === '0') {
+                    notify('無効な顧客は新規登録できません。', true);
+                    return false;
+                }
                 const row = this.normalizeCustomerListRow(customer, false);
                 if (!row.customer_id) {
                     return false;
@@ -400,9 +421,8 @@
                 this.keepModalOpenStateAfterHide(this.customerSearchModalId);
                 $('#' + this.customerSearchModalId).modal('show');
                 await this.loadCustomerSearchDepartments();
-                if (!this.customerSearchLoaded) {
-                    await this.loadAllCustomersForSearch();
-                }
+                // Always refresh in case a customer was disabled in another tab or by another user.
+                await this.loadAllCustomersForSearch();
                 // A kept company / branch that no longer exists in the customer master falls back to すべて
                 if (this.customerSearchCompany
                     && !this.customerSearchCompanyOptions.some((option) => option.value === this.customerSearchCompany)) {
@@ -417,10 +437,14 @@
             },
             async loadAllCustomersForSearch() {
                 this.customerSearchLoading = true;
+                this.allCustomersForSearch = [];
+                this.customerSearchResults = [];
+                this.customerSearchMatchCount = 0;
+                this.customerSearchLoaded = false;
                 try {
                     const response = await axios.get('/api/index.php?model=customer&method=list_customer&all=1');
                     if (response.data && response.data.status === 'success' && Array.isArray(response.data.data)) {
-                        this.allCustomersForSearch = response.data.data;
+                        this.allCustomersForSearch = response.data.data.filter((customer) => String(customer.status) !== '0');
                         this.customerSearchLoaded = true;
                     } else {
                         this.allCustomersForSearch = [];
