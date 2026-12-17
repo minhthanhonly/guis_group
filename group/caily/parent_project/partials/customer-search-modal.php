@@ -56,13 +56,13 @@
                     <table class="table table-hover table-sm mb-0" style="table-layout: fixed; width: 100%; overflow-wrap: anywhere;">
                         <thead class="table-light sticky-top">
                             <tr>
-                                <th style="width: 19%;"><span data-i18n="会社名">会社名</span></th>
-                                <th style="width: 13%;"><span data-i18n="支店名">支店名</span></th>
+                                <th style="width: 17%;"><span data-i18n="会社名">会社名</span></th>
+                                <th style="width: 12%;"><span data-i18n="支店名">支店名</span></th>
                                 <th style="width: 10%;"><span data-i18n="担当者名">担当者名</span></th>
-                                <th style="width: 12%;"><span data-i18n="自社担当部署名">自社担当部署名</span></th>
-                                <th style="width: 13%;"><span data-i18n="電話">電話</span></th>
-                                <th><span data-i18n="メール">メール</span></th>
-                                <th style="width: 150px;"></th>
+                                <th style="width: 11%;"><span data-i18n="自社担当部署名">自社担当部署名</span></th>
+                                <th style="width: 12%;"><span data-i18n="電話">電話</span></th>
+                                <th style="width: 18%;"><span data-i18n="メール">メール</span></th>
+                                <th style="width: 20%;"></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -77,16 +77,18 @@
                                 <td>{{ customerSearchDepartmentLabel(customer) }}</td>
                                 <td>{{ customer.tel || customer.phone }}</td>
                                 <td>{{ customer.email }}</td>
-                                <td class="text-end text-nowrap">
-                                    <button type="button" class="btn btn-sm btn-outline-info py-0 me-1" title="顧客情報表示・編集"
-                                        @click.stop="openCustomerInfoFromSearch(customer)">
-                                        <i class="fa fa-info-circle me-1"></i><span data-i18n="詳細">詳細</span>
-                                    </button>
-                                    <span v-if="isCustomerInList(customer.id)" class="badge bg-label-success"><span data-i18n="追加済み">追加済み</span></span>
-                                    <button v-else type="button" class="btn btn-sm btn-primary py-0" title="顧客リストに追加"
-                                        @click="selectCustomerFromSearch(customer)">
-                                        <i class="fa fa-plus me-1"></i><span data-i18n="追加">追加</span>
-                                    </button>
+                                <td class="text-end px-1">
+                                    <div class="d-flex flex-wrap justify-content-end align-items-center gap-1">
+                                        <button type="button" class="btn btn-sm btn-outline-info py-0 px-2 text-wrap" style="min-width: 0; max-width: 100%;" title="顧客情報表示・編集"
+                                            @click.stop="openCustomerInfoFromSearch(customer)">
+                                            <i class="fa fa-info-circle me-1"></i><span data-i18n="詳細">詳細</span>
+                                        </button>
+                                        <span v-if="isCustomerInList(customer.id)" class="badge bg-label-success text-wrap" style="min-width: 0; max-width: 100%;"><span data-i18n="追加済み">追加済み</span></span>
+                                        <button v-else type="button" class="btn btn-sm btn-primary py-0 px-2 text-wrap" style="min-width: 0; max-width: 100%;" title="顧客リストに追加"
+                                            @click="selectCustomerFromSearch(customer)">
+                                            <i class="fa fa-plus me-1"></i><span data-i18n="追加">追加</span>
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                         </tbody>

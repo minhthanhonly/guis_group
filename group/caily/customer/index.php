@@ -76,6 +76,7 @@ $view->heading('顧客情報');
                                 <col style="width: 120px">
                                 <col style="width: 200px">
                                 <col style="width: 85px">
+                                <col style="width: 85px">
                                 <col style="width: 180px">
                                 <col style="width: 75px">
                                 <col style="width: 110px">
@@ -94,6 +95,7 @@ $view->heading('顧客情報');
                                         <th>電話番号</th>
                                         <th>メールアドレス</th>
                                         <th class="text-center">建物数</th>
+                                        <th class="text-center" title="案件管理で直接参照されている件数（建物からの継承を除く）">案件数</th>
                                         <th>メモ</th>
                                         <th class="text-center">状況</th>
                                         <th>操作</th>
@@ -101,7 +103,7 @@ $view->heading('顧客情報');
                                 </thead>
                                 <tbody>
                                     <tr v-if="filteredCustomers.length === 0">
-                                        <td colspan="11" class="text-center text-muted py-4">
+                                        <td colspan="12" class="text-center text-muted py-4">
                                             {{ isGlobalCustomerSearch
                                                 ? (allCustomers.length === 0 ? '顧客がありません' : '条件に一致する顧客がありません')
                                                 : (departmentCustomers.length === 0 ? '顧客がありません' : '条件に一致する顧客がありません') }}
@@ -119,6 +121,7 @@ $view->heading('顧客情報');
                                         <td class="text-nowrap">{{ customer.tel }}</td>
                                         <td>{{ customer.email }}</td>
                                         <td class="text-center text-nowrap">{{ customer.building_count }}</td>
+                                        <td class="text-center text-nowrap">{{ customer.project_count }}</td>
                                         <td><div class="customer-memo-cell" :title="customer.memo">{{ customer.memo }}</div></td>
                                         <td class="text-center text-nowrap">
                                             <span class="badge" :class="String(customer.status) === '0' ? 'bg-label-danger' : 'bg-label-success'">{{ String(customer.status) === '0' ? '無効' : '有効' }}</span>
@@ -151,6 +154,10 @@ $view->heading('顧客情報');
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                     </div>
                     <div class="modal-body">
+                        <div v-show="editingCustomer" class="alert alert-warning mb-3" role="alert">
+                            <i class="fa fa-exclamation-triangle me-2"></i>
+                            <span data-i18n="担当者が他の支店へ異動した場合は、旧支店の顧客情報を無効にし、異動先の支店で新しい顧客情報を登録してください。">担当者が他の支店へ異動した場合は、旧支店の顧客情報を無効にし、異動先の支店で新しい顧客情報を登録してください。</span>
+                        </div>
                         <form @submit.prevent="saveCustomer">
                             <div class="row">
                                 <div class="col-md-4 mb-3">
@@ -274,7 +281,7 @@ $view->heading('顧客情報');
     #customerTable .customer-list-table {
         table-layout: fixed;
         width: 100%;
-        min-width: 1292px;
+        min-width: 1377px;
     }
     #customerTable .customer-list-table th,
     .customer-sticky-header .customer-list-table th {
@@ -652,7 +659,7 @@ $view->footing();
                 async loadAllCustomers() {
                     const loadId = ++this.customerListLoadId;
                     try {
-                        const response = await axios.get('/api/index.php?model=customer&method=list_customer&all=1&include_building_count=1');
+                        const response = await axios.get('/api/index.php?model=customer&method=list_customer&all=1&include_building_count=1&include_project_count=1');
                         if (loadId !== this.customerListLoadId) return false;
                         if (response.data.status == 'success' && Array.isArray(response.data.data)) {
                             this.allCustomers = response.data.data.map((customer) => this.normalizeCustomerRow({ ...customer }));
@@ -690,12 +697,14 @@ $view->footing();
                 async deleteCustomer(customer) {
                     if (this.bulkDeleting) return;
                     const buildingCount = Number(customer.building_count || 0);
-                    if (buildingCount > 0) {
-                        showMessage(`この担当者は建物${buildingCount}件で使用中のため削除できません。`, true);
+                    const projectCount = Number(customer.project_count || 0);
+                    const references = `建物：${buildingCount}件／案件（直接参照）：${projectCount}件`;
+                    if (buildingCount > 0 || projectCount > 0) {
+                        showMessage(`この担当者は使用中のため削除できません。\n${references}`, true);
                         await this.loadAllCustomers();
                         return;
                     }
-                    if (!confirm(`この担当者を削除してもよろしいですか？\n登録建物数：${buildingCount}件`)) {
+                    if (!confirm(`この担当者を削除してもよろしいですか？\n${references}`)) {
                         return;
                     }
                     try {
@@ -718,7 +727,7 @@ $view->footing();
                             ? response.data.message_code
                             : '担当者の削除に失敗しました。';
                         showMessage(message, true);
-                        // API rechecks references in case another user registered a building after the list loaded.
+                        // API rechecks building and project references in case the list is stale.
                         await this.loadAllCustomers();
                     } catch (error) {
                         console.error('Error deleting customer:', error);
@@ -731,12 +740,17 @@ $view->footing();
                 async deleteSelectedCustomers() {
                     if (this.bulkDeleting || this.selectedVisibleCustomers.length === 0) return;
                     // Snapshot only the selected rows in the current visible list, never hidden rows.
-                    const ids = [...new Set(this.selectedVisibleCustomers.map((customer) => String(customer.id)))];
-                    if (!confirm(`選択した顧客${ids.length}件を削除しますか？\n建物・案件で使用中の顧客は削除できません。`)) return;
+                    const selectedRows = this.selectedVisibleCustomers;
+                    const ids = [...new Set(selectedRows.map((customer) => String(customer.id)))];
+                    const buildingUsed = selectedRows.filter((customer) => Number(customer.building_count || 0) > 0).length;
+                    const projectUsed = selectedRows.filter((customer) => Number(customer.project_count || 0) > 0).length;
+                    if (!confirm(`選択した顧客${ids.length}件を削除しますか？\n建物で使用中の顧客：${buildingUsed}件／案件で直接使用中の顧客：${projectUsed}件\n使用中の顧客は削除できません。`)) return;
 
                     this.bulkDeleting = true;
                     let deletedCount = 0;
                     let blockedCount = 0;
+                    let buildingBlockedCount = 0;
+                    let projectBlockedCount = 0;
                     let failedCount = 0;
                     let failureMessage = '';
                     try {
@@ -753,8 +767,11 @@ $view->footing();
                                 const batchIds = new Set(batch);
                                 const deleted = new Set(result.deleted_ids.map(String).filter((id) => batchIds.has(id)));
                                 const blocked = new Set(result.blocked.map((row) => String(row.id)).filter((id) => batchIds.has(id) && !deleted.has(id)));
+                                const blockedRows = result.blocked.filter((row) => blocked.has(String(row.id)));
                                 deletedCount += deleted.size;
                                 blockedCount += blocked.size;
+                                buildingBlockedCount += blockedRows.filter((row) => Number(row.building_count || 0) > 0).length;
+                                projectBlockedCount += blockedRows.filter((row) => Number(row.project_count || 0) > 0).length;
                                 failedCount += batch.length - deleted.size - blocked.size;
                                 if (deleted.size > 0) {
                                     this.customerListLoadId++;
@@ -776,7 +793,9 @@ $view->footing();
                         const refreshed = await this.loadAllCustomers();
                         this.bulkDeleting = false;
                         const summary = `削除：${deletedCount}件／使用中：${blockedCount}件／失敗・未確認：${failedCount}件`;
-                        showMessage(summary + (failureMessage ? '\n' + failureMessage : '')
+                        const referenceSummary = blockedCount > 0
+                            ? `\n建物で使用中の顧客：${buildingBlockedCount}件／案件で直接使用中の顧客：${projectBlockedCount}件` : '';
+                        showMessage(summary + referenceSummary + (failureMessage ? '\n' + failureMessage : '')
                             + (refreshed ? '' : '\n一覧の再読み込みに失敗しました。'), blockedCount + failedCount > 0 || !refreshed);
                     }
                 },
@@ -829,7 +848,7 @@ $view->footing();
                             const savedId = editingId != null ? editingId : response.data.id;
                             if (savedId != null) {
                                 const previous = this.allCustomers.find((row) => String(row.id) === String(savedId));
-                                const saved = this.normalizeCustomerRow({ building_count: 0, ...previous, ...submittedCustomer, id: savedId });
+                                const saved = this.normalizeCustomerRow({ building_count: 0, project_count: 0, ...previous, ...submittedCustomer, id: savedId });
                                 this.allCustomers = previous
                                     ? this.allCustomers.map((row) => String(row.id) === String(savedId) ? saved : row)
                                     : [...this.allCustomers, saved];

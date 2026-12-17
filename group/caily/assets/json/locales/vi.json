@@ -751,6 +751,7 @@
     "start_tomorrow": "BĐ Ngày mai",
     "start_in_n_days": "BĐ +{{n}} ngày",
     "お客様情報を更新すると、このお客様の情報を利用している他の建物の情報もすべて更新されます。": "Cập nhật thông tin khách hàng sẽ kéo theo cập nhật tất cả thông tin khách hàng đã sử dụng trong các dự án khác.",
+    "担当者が他の支店へ異動した場合は、旧支店の顧客情報を無効にし、異動先の支店で新しい顧客情報を登録してください。": "Khi người phụ trách chuyển sang chi nhánh khác, vui lòng vô hiệu hóa thông tin khách hàng tại chi nhánh cũ và đăng ký thông tin khách hàng mới tại chi nhánh chuyển đến.",
     "顧客情報を編集する権限がありません。": "Bạn không có quyền chỉnh sửa thông tin khách hàng.",
     "変更を実行しますか？": "Thực hiện thay đổi?",
     "確認": "Xác nhận",

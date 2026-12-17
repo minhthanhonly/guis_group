@@ -594,6 +594,22 @@ class Customer extends ApplicationModel {
         return $counts;
     }
 
+    /** Count direct customer references from non-deleted 案件, not inherited building customers. */
+    private function getCustomerProjectCounts($customerId = null) {
+        $projectTable = DB_PREFIX . 'projects';
+        $directId = "CAST(SUBSTRING_INDEX(p.customer_id, ',', 1) AS UNSIGNED)";
+        $filter = $customerId === null ? '' : ' AND ' . $directId . ' = ' . intval($customerId);
+        $rows = $this->fetchAll("SELECT {$directId} AS customer_id, COUNT(*) AS project_count
+            FROM {$projectTable} p
+            WHERE (p.status IS NULL OR p.status != 'deleted') AND {$directId} > 0{$filter}
+            GROUP BY {$directId}");
+        $counts = array();
+        foreach ($rows as $row) {
+            $counts[intval($row['customer_id'])] = intval($row['project_count']);
+        }
+        return $counts;
+    }
+
     function delete_customer() {
         return $this->deleteCustomerById(isset($_GET['id']) ? $_GET['id'] : null);
     }
@@ -612,17 +628,12 @@ class Customer extends ApplicationModel {
             $counts = $this->getCustomerBuildingCounts($id);
             $buildingCount = isset($counts[intval($id)]) ? $counts[intval($id)] : 0;
             $hash['building_count'] = $buildingCount;
-            if ($buildingCount > 0) {
-                throw new Exception('この顧客は建物' . $buildingCount . '件で使用中のため削除できません。');
-            }
-            // Projects can have their own customer independent of the building's customer list.
-            $projects = $this->fetchOne("SELECT COUNT(*) AS cnt FROM " . DB_PREFIX . "projects
-                WHERE CAST(SUBSTRING_INDEX(customer_id, ',', 1) AS UNSIGNED) = " . $id . "
-                AND (status IS NULL OR status != 'deleted')");
-            $projectCount = isset($projects['cnt']) ? intval($projects['cnt']) : 0;
+            $projectCounts = $this->getCustomerProjectCounts($id);
+            $projectCount = $projectCounts[intval($id)] ?? 0;
             $hash['project_count'] = $projectCount;
-            if ($projectCount > 0) {
-                throw new Exception('この顧客は案件' . $projectCount . '件で使用中のため削除できません。');
+            if ($buildingCount > 0 || $projectCount > 0) {
+                throw new Exception('この顧客は使用中のため削除できません。建物：' . $buildingCount
+                    . '件／案件（直接参照）：' . $projectCount . '件');
             }
             $result = $this->query_delete(['id' => $id]);
             if ($result) {
@@ -743,6 +754,13 @@ class Customer extends ApplicationModel {
                 foreach ($result as &$customer) {
                     $customer['building_count'] = isset($counts[intval($customer['id'])])
                         ? $counts[intval($customer['id'])] : 0;
+                }
+                unset($customer);
+            }
+            if (isset($_GET['include_project_count']) && (string) $_GET['include_project_count'] === '1') {
+                $counts = $this->getCustomerProjectCounts();
+                foreach ($result as &$customer) {
+                    $customer['project_count'] = $counts[intval($customer['id'])] ?? 0;
                 }
                 unset($customer);
             }

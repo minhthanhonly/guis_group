@@ -346,6 +346,7 @@ if (!$permModel->hasDepartmentPermission('project_add')) {
                     <div class="alert alert-warning mb-3 mb-md-4" role="alert">
                         <i class="fa fa-exclamation-triangle me-2"></i>
                         <span data-i18n="お客様情報を更新すると、このお客様の情報を利用している他の建物の情報もすべて更新されます。">お客様情報を更新すると、このお客様の情報を利用している他の建物の情報もすべて更新されます。</span>
+                        <div class="mt-2 fw-semibold"><span data-i18n="担当者が他の支店へ異動した場合は、旧支店の顧客情報を無効にし、異動先の支店で新しい顧客情報を登録してください。">担当者が他の支店へ異動した場合は、旧支店の顧客情報を無効にし、異動先の支店で新しい顧客情報を登録してください。</span></div>
                     </div>
                     <div v-if="selectedCustomer">
                         <form @submit.prevent="updateCustomer">
