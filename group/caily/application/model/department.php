@@ -967,6 +967,17 @@ class Department extends ApplicationModel {
                     DB_PREFIX
                 ));
             }
+            // 1 = 比率(%) edited by hand on the project (the 省エネ 計算確認 20%/40% rule no longer overrides it)
+            $col = $this->fetchOne(sprintf(
+                "SHOW COLUMNS FROM %stasks LIKE 'price_pct_custom'",
+                DB_PREFIX
+            ));
+            if (!$col) {
+                $this->query(sprintf(
+                    "ALTER TABLE %stasks ADD COLUMN `price_pct_custom` TINYINT(1) NOT NULL DEFAULT 0",
+                    DB_PREFIX
+                ));
+            }
             self::$taskDefaultPctColumnReady = true;
         } catch (Exception $e) {
             error_log('ensureTaskDefaultPctColumn failed: ' . $e->getMessage());
@@ -1050,14 +1061,18 @@ class Department extends ApplicationModel {
 
         // Tasks keep the 比率(%) they were created with (later 既定タスク edits don't touch them)
         $stored = array();
+        $customTitles = array();
         if ($projectId > 0 && $this->ensureTaskDefaultPctColumn()) {
             foreach ($this->fetchAll(sprintf(
-                "SELECT TRIM(title) AS title, MIN(default_price_pct) AS pct FROM %stasks "
+                "SELECT TRIM(title) AS title, MIN(default_price_pct) AS pct, MAX(price_pct_custom) AS custom FROM %stasks "
                 . "WHERE project_id = %d AND default_price_pct IS NOT NULL GROUP BY TRIM(title)",
                 DB_PREFIX,
                 $projectId
             )) as $row) {
                 $stored[$row['title']] = floatval($row['pct']);
+                if (intval($row['custom']) === 1) {
+                    $customTitles[$row['title']] = true;
+                }
             }
             foreach ($stored as $title => $pct) {
                 if (isset($percents[$title])) {
@@ -1082,13 +1097,13 @@ class Department extends ApplicationModel {
                     ? $stored[$rule['application_title']]
                     : $rule['application_pct'];
             }
-            if (isset($titles[$rule['check_title']])) {
+            if (isset($titles[$rule['check_title']]) && !isset($customTitles[$rule['check_title']])) {
                 $percents[$rule['check_title']] = $hasApplication
                     ? $rule['check_pct_with_application']
                     : $rule['check_pct_without_application'];
             }
         }
-        return array('titles' => $titles, 'percents' => $percents);
+        return array('titles' => $titles, 'percents' => $percents, 'custom' => array_keys($customTitles));
     }
 
     /**
@@ -1140,6 +1155,7 @@ class Department extends ApplicationModel {
         }
         if ($departmentId > 0 && $projectId > 0) {
             $companyName = $this->getProjectCompanyName($projectId);
+            $projectShares = $this->getProjectDefaultTaskShares($projectId, $departmentId);
             return array(
                 'department_id' => $departmentId,
                 'project_id' => $projectId,
@@ -1148,7 +1164,8 @@ class Department extends ApplicationModel {
                     : '',
                 'tasks' => $this->resolveDefaultTaskDefinitionsForCustomer($departmentId, $companyName),
                 // 比率(%) for this project now (申請代行 present or not), title => %
-                'project_percents' => $this->getProjectDefaultTaskShares($projectId, $departmentId)['percents'],
+                'project_percents' => $projectShares['percents'],
+                'project_custom_titles' => $projectShares['custom'],
                 'energy_application_rule' => $this->getEnergyApplicationTaskRule($departmentId),
                 'is_builtin' => !$this->hasSavedDefaultTasks($departmentId) ? 1 : 0,
             );

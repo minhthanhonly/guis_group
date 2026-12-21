@@ -39,10 +39,13 @@ let DEFAULT_TASK_KIND_BY_TITLE = Object.assign({}, FALLBACK_DEFAULT_TASK_KIND_BY
 let DEFAULT_TASK_DRAWING_PRICE_PERCENTS = Object.assign({}, FALLBACK_DEFAULT_TASK_DRAWING_PRICE_PERCENTS);
 // 省エネ: 計算確認 20% with 申請代行, 40% without (null for other departments)
 let ENERGY_APPLICATION_TASK_RULE = null;
+// Default tasks whose 比率(%) was edited by hand on this project (the 20%/40% rule skips them)
+let CUSTOM_PERCENT_TITLES = [];
 // Sanitized メモ HTML by raw note (getTaskNoteHtml runs on every render of every row)
 const TASK_NOTE_HTML_CACHE = new Map();
 
-function applyDepartmentDefaultTaskConfig(tasks, energyRule, projectPercents) {
+function applyDepartmentDefaultTaskConfig(tasks, energyRule, projectPercents, customTitles) {
+    CUSTOM_PERCENT_TITLES = Array.isArray(customTitles) ? customTitles.map((t) => String(t).trim()) : [];
     const list = Array.isArray(tasks) ? tasks : [];
     ENERGY_APPLICATION_TASK_RULE = energyRule && energyRule.application_title && energyRule.check_title
         ? energyRule
@@ -174,6 +177,9 @@ const TaskApp = createApp({
             addingTaskInline: false,
             inlineTasks: [],
             drawingCountSavingTaskIds: {},
+            defaultPercentSavingTaskIds: {},
+            // bumped when the per-project 比率(%) change, so the % badges re-render
+            defaultPercentRev: 0,
             estimatedHoursSavingTaskIds: {},
             taskTimerTogglingTaskIds: {},
             newTaskInline: {
@@ -810,7 +816,8 @@ const TaskApp = createApp({
                 const data = res && res.data ? res.data : {};
                 const tasks = Array.isArray(data.tasks) ? data.tasks : [];
                 this.departmentDefaultTasks = tasks;
-                applyDepartmentDefaultTaskConfig(tasks, data.energy_application_rule || null, data.project_percents || null);
+                applyDepartmentDefaultTaskConfig(tasks, data.energy_application_rule || null, data.project_percents || null, data.project_custom_titles || null);
+                this.defaultPercentRev++;
             } catch (e) {
                 console.error('Error loading department default tasks:', e);
                 this.departmentDefaultTasks = [];
@@ -1134,13 +1141,14 @@ const TaskApp = createApp({
          * has a 申請代行 task, 40% when it has none (same rule as the server).
          */
         getProjectDefaultTaskPercents() {
+            void this.defaultPercentRev;
             const percents = Object.assign({}, DEFAULT_TASK_DRAWING_PRICE_PERCENTS);
             const rule = ENERGY_APPLICATION_TASK_RULE;
             if (!rule) {
                 return percents;
             }
             const checkTitle = String(rule.check_title).trim();
-            if (percents[checkTitle] == null) {
+            if (percents[checkTitle] == null || CUSTOM_PERCENT_TITLES.indexOf(checkTitle) !== -1) {
                 return percents;
             }
             const appTitle = String(rule.application_title).trim();
@@ -1719,6 +1727,58 @@ const TaskApp = createApp({
                 event.preventDefault();
             }
         },
+        /** Project managers can edit the 比率(%) of a default task on this project (drawing prices follow). */
+        canEditDefaultTaskPercent(task) {
+            return !!(task && task.id && this.permission && this.permission.can_manage_project
+                && this.isDefaultTaskWithAutoDrawingLink(task));
+        },
+        isDefaultPercentSaving(taskId) {
+            return !!(taskId && this.defaultPercentSavingTaskIds[taskId]);
+        },
+        async saveDefaultTaskPercent(task, value, inputEl) {
+            if (!this.canEditDefaultTaskPercent(task) || this.isDefaultPercentSaving(task.id)) {
+                return;
+            }
+            const current = this.getTaskDrawingPricePercent(task);
+            const pct = Number(value);
+            if (String(value).trim() === '' || !Number.isFinite(pct) || pct < 0 || pct > 100) {
+                this.showMessage('比率(%)は0〜100で入力してください', true);
+                if (inputEl && current != null) inputEl.value = current;
+                return;
+            }
+            if (current != null && Math.abs(current - pct) < 0.0001) {
+                return;
+            }
+            this.defaultPercentSavingTaskIds = { ...this.defaultPercentSavingTaskIds, [task.id]: true };
+            try {
+                const formData = new FormData();
+                formData.append('id', task.id);
+                formData.append('pct', pct);
+                const response = await axios.post('/api/index.php?model=task&method=updateDefaultTaskPercent', formData);
+                if (response.data && response.data.status === 'success') {
+                    applyDepartmentDefaultTaskConfig(
+                        this.departmentDefaultTasks,
+                        ENERGY_APPLICATION_TASK_RULE,
+                        response.data.project_percents || null,
+                        response.data.project_custom_titles || null
+                    );
+                    this.defaultPercentRev++;
+                    this.showMessage('比率(%)を更新し、図面の金額を再計算しました');
+                    await this.loadTasks();
+                    await this.refreshNavbarCounts();
+                } else {
+                    this.showMessage(response.data?.message || '比率(%)の更新に失敗しました', true);
+                    if (inputEl && current != null) inputEl.value = current;
+                }
+            } catch (error) {
+                this.showMessage(error.response?.data?.message || '比率(%)の更新に失敗しました', true);
+                if (inputEl && current != null) inputEl.value = current;
+            } finally {
+                const next = { ...this.defaultPercentSavingTaskIds };
+                delete next[task.id];
+                this.defaultPercentSavingTaskIds = next;
+            }
+        },
         async saveTaskDrawingCount(task, value, inputEl) {
             if (!task || !task.id || !this.canEditTaskDrawingCount(task)) {
                 return;
@@ -1950,6 +2010,8 @@ const TaskApp = createApp({
                 const data = response.data || {};
                 if (data.status === 'success') {
                     this.showMessage(data.message || '既定タスクを追加しました');
+                    // New tasks take the current 既定タスク 比率(%): reload the per-project %
+                    await this.loadDepartmentDefaultTasks();
                     await this.loadTasks();
                     await this.refreshNavbarCounts();
                 } else {
@@ -2406,7 +2468,13 @@ const TaskApp = createApp({
                 progress: task.progress || 0,
                 created_by: task.created_by != null ? task.created_by : undefined,
                 created_by_name: task.created_by_name,
-                created_by_user_image: task.created_by_user_image
+                created_by_user_image: task.created_by_user_image,
+                // 比率(%) of a default task: editable only while the row is in edit mode
+                default_pct: (() => {
+                    if (!this.canEditDefaultTaskPercent(task)) return null;
+                    const pct = this.getTaskDrawingPricePercent(task);
+                    return pct == null ? null : Math.round(pct * 100) / 100;
+                })()
             };
             this.editingInlineId = task.id;
             this.inlineTasks.push(inlineTask);
@@ -2475,6 +2543,14 @@ const TaskApp = createApp({
                     }
 
                     this.showMessage(isNewTask ? 'タスクを追加しました。' : 'タスクを更新しました。');
+
+                    // 既定タスク 比率(%) edited in the row: save it and recalculate the drawing prices
+                    if (editingId && inlineTask.default_pct != null && inlineTask.default_pct !== '') {
+                        const canonical = this.tasks.find(t => t.id == editingId);
+                        if (canonical) {
+                            await this.saveDefaultTaskPercent(canonical, inlineTask.default_pct, null);
+                        }
+                    }
 
                     try {
                         await this.loadTasks();

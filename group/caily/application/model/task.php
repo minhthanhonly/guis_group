@@ -1977,6 +1977,89 @@ class Task extends ApplicationModel {
         return ['status' => 'success', 'drawing_count' => $drawingCount];
     }
 
+    /**
+     * Edit the 比率(%) saved on a default task of this project (project managers only).
+     * Drawing prices of the project are recalculated from it; 既定タスク itself is not touched.
+     */
+    function updateDefaultTaskPercent() {
+        $id = isset($_POST['id']) ? intval($_POST['id']) : 0;
+        $projectId = $this->getTaskProjectId($id);
+        if ($id <= 0 || $projectId <= 0) {
+            return ['status' => 'error', 'message' => 'Task not found'];
+        }
+        $perm = $this->resolveProjectTaskPermissions($projectId);
+        if (!$perm || empty($perm['can_manage_project'])) {
+            return $this->forbiddenResponse();
+        }
+        $raw = isset($_POST['pct']) ? trim((string) $_POST['pct']) : '';
+        if ($raw === '' || !is_numeric($raw)) {
+            return ['status' => 'error', 'message' => '比率(%)は数値で入力してください'];
+        }
+        $pct = round(floatval($raw), 2);
+        if ($pct < 0 || $pct > 100) {
+            return ['status' => 'error', 'message' => '比率(%)は0〜100で入力してください'];
+        }
+
+        if (!class_exists('Department')) {
+            require_once DIR_MODEL . 'department.php';
+        }
+        $departmentModel = new Department();
+        $task = $this->getById($id);
+        $title = trim((string) $task['title']);
+        $project = $this->fetchOne(sprintf(
+            "SELECT department_id FROM %sprojects WHERE id = %d LIMIT 1",
+            DB_PREFIX,
+            $projectId
+        ));
+        $departmentId = $project ? intval($project['department_id']) : 0;
+        $shares = $departmentModel->getProjectDefaultTaskShares($projectId, $departmentId);
+        if (!isset($shares['titles'][$title]) || !isset($shares['percents'][$title])) {
+            return ['status' => 'error', 'message' => '既定タスクではありません'];
+        }
+        $oldPct = floatval($shares['percents'][$title]);
+
+        // The fixed shares of the project's default tasks must not exceed 100%
+        $others = 0;
+        foreach ($this->fetchAll(sprintf(
+            "SELECT DISTINCT TRIM(title) AS title FROM %stasks WHERE project_id = %d",
+            DB_PREFIX,
+            $projectId
+        )) as $row) {
+            if ($row['title'] !== $title && isset($shares['percents'][$row['title']])) {
+                $others += floatval($shares['percents'][$row['title']]);
+            }
+        }
+        if ($others + $pct > 100.0001) {
+            return ['status' => 'error', 'message' => '既定タスクの比率の合計は100%以下にしてください（他の合計: ' . round($others, 2) . '%）'];
+        }
+
+        if (!$departmentModel->ensureTaskDefaultPctColumn()) {
+            return ['status' => 'error', 'message' => 'Update failed'];
+        }
+        $this->query(sprintf(
+            "UPDATE %stasks SET default_price_pct = %s, price_pct_custom = 1, updated_at = '%s' "
+            . "WHERE project_id = %d AND TRIM(title) = '%s'",
+            DB_PREFIX,
+            $pct,
+            date('Y-m-d H:i:s'),
+            $projectId,
+            $this->quote($title)
+        ));
+        if (abs($oldPct - $pct) > 0.0001) {
+            $this->logTaskAction($id, 'updated', '比率(%)を変更', $oldPct, $pct);
+        }
+        // Drawing prices follow the new 比率(%)
+        $this->getDrawingModel()->autoCalculateAllDrawingPricesForProject($projectId);
+
+        $fresh = $departmentModel->getProjectDefaultTaskShares($projectId, $departmentId);
+        return [
+            'status' => 'success',
+            'pct' => $pct,
+            'project_percents' => $fresh['percents'],
+            'project_custom_titles' => $fresh['custom'],
+        ];
+    }
+
     function updateAssignee() {
         $id = isset($_POST['id']) ? intval($_POST['id']) : 0;
         $assigned_to = isset($_POST['assigned_to']) ? $_POST['assigned_to'] : '';

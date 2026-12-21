@@ -285,6 +285,13 @@ if($_SESSION['show_project'] == 0){
                                     :disabled="!canEditDrawingLink(task)"
                                     @input="updateTaskField(task._inlineIndex, 'drawing_count', $event.target.value)">
                             </template>
+                            <span v-else-if="canEditDefaultTaskPercent(task) && task.default_pct != null" class="d-inline-flex align-items-center gap-1 text-nowrap" :title="$t('比率(%)を編集（図面の金額も再計算されます）')">
+                                <input type="number" class="form-control form-control-sm" style="width: 4.8rem;"
+                                    min="0" max="100" step="0.1" inputmode="decimal"
+                                    :value="task.default_pct"
+                                    @input="updateTaskField(task._inlineIndex, 'default_pct', $event.target.value)">
+                                <span>%</span>
+                            </span>
                             <span v-else-if="!isDefaultTaskWithAutoDrawingLink(task)" class="text-muted small">—</span>
                         </div>
                     </div>
