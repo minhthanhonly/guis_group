@@ -831,6 +831,8 @@ class Task extends ApplicationModel {
                 continue;
             }
             $created[] = $def['title'];
+            // Keep the 比率(%) of this moment; later 既定タスク edits must not change it
+            (new Department())->freezeProjectDefaultTaskPcts($projectId, $departmentId);
 
             if (!empty($data['assigned_to'])) {
                 $this->syncTaskAssignees($taskId, $data['assigned_to']);
@@ -1415,6 +1417,18 @@ class Task extends ApplicationModel {
         //     $this->updateProjectProgress($data['project_id']);
         // }
         if($task_id){
+            if (!class_exists('Department')) {
+                require_once DIR_MODEL . 'department.php';
+            }
+            $deptRow = $this->fetchOne(sprintf(
+                "SELECT department_id FROM %sprojects WHERE id = %d LIMIT 1",
+                DB_PREFIX,
+                intval($data['project_id'])
+            ));
+            (new Department())->freezeProjectDefaultTaskPcts(
+                intval($data['project_id']),
+                $deptRow ? intval($deptRow['department_id']) : 0
+            );
             $this->logTaskAction($task_id, 'created', 'タスク作成', '', '');
             
             // Sync task_assignees table when task is created

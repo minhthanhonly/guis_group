@@ -946,9 +946,89 @@ class Department extends ApplicationModel {
      * 'titles' = default titles linked to drawings (they keep that fixed %, never a weight),
      * 'percents' = title => 比率(%).
      */
+    private static $taskDefaultPctColumnReady = false;
+
+    /**
+     * tasks.default_price_pct = 比率(%) of a default task as it was when the task was created.
+     * Changing 既定タスク later only affects tasks created afterwards.
+     */
+    public function ensureTaskDefaultPctColumn() {
+        if (self::$taskDefaultPctColumnReady) {
+            return true;
+        }
+        try {
+            $col = $this->fetchOne(sprintf(
+                "SHOW COLUMNS FROM %stasks LIKE 'default_price_pct'",
+                DB_PREFIX
+            ));
+            if (!$col) {
+                $this->query(sprintf(
+                    "ALTER TABLE %stasks ADD COLUMN `default_price_pct` DECIMAL(6,2) NULL DEFAULT NULL",
+                    DB_PREFIX
+                ));
+            }
+            self::$taskDefaultPctColumnReady = true;
+        } catch (Exception $e) {
+            error_log('ensureTaskDefaultPctColumn failed: ' . $e->getMessage());
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Save the current 既定タスク 比率(%) on default tasks of the project that have none yet
+     * (new tasks, and old tasks the first time they are read after this feature).
+     */
+    public function freezeProjectDefaultTaskPcts($projectId, $departmentId) {
+        $projectId = intval($projectId);
+        if ($projectId <= 0 || !$this->ensureTaskDefaultPctColumn()) {
+            return;
+        }
+        $rows = $this->fetchAll(sprintf(
+            "SELECT id, title FROM %stasks WHERE project_id = %d AND default_price_pct IS NULL",
+            DB_PREFIX,
+            $projectId
+        ));
+        if (empty($rows)) {
+            return;
+        }
+        $pcts = $this->getCurrentDefaultTaskPercents($departmentId, $this->getProjectCompanyName($projectId));
+        foreach ($rows as $row) {
+            $title = trim((string) $row['title']);
+            if (isset($pcts[$title])) {
+                $this->query(sprintf(
+                    "UPDATE %stasks SET default_price_pct = %s WHERE id = %d",
+                    DB_PREFIX,
+                    floatval($pcts[$title]),
+                    intval($row['id'])
+                ));
+            }
+        }
+    }
+
+    /**
+     * title => 比率(%) from the current 既定タスク config (customer rule applied),
+     * plus 申請代行 (省エネ) even when the customer rule hides it from the defaults.
+     */
+    private function getCurrentDefaultTaskPercents($departmentId, $companyName) {
+        $pcts = array();
+        foreach ($this->resolveDefaultTaskDefinitionsForCustomer($departmentId, $companyName) as $def) {
+            $title = isset($def['title']) ? trim((string) $def['title']) : '';
+            if ($title !== '' && isset($def['price_pct']) && is_numeric($def['price_pct'])) {
+                $pcts[$title] = floatval($def['price_pct']);
+            }
+        }
+        $rule = $this->getEnergyApplicationTaskRule($departmentId);
+        if ($rule !== null && !isset($pcts[$rule['application_title']])) {
+            $pcts[$rule['application_title']] = $rule['application_pct'];
+        }
+        return $pcts;
+    }
+
     public function getProjectDefaultTaskShares($projectId, $departmentId) {
         $projectId = intval($projectId);
         $departmentId = intval($departmentId);
+        $this->freezeProjectDefaultTaskPcts($projectId, $departmentId);
         $defs = $this->resolveDefaultTaskDefinitionsForCustomer(
             $departmentId,
             $this->getProjectCompanyName($projectId)
@@ -968,6 +1048,24 @@ class Department extends ApplicationModel {
             }
         }
 
+        // Tasks keep the 比率(%) they were created with (later 既定タスク edits don't touch them)
+        $stored = array();
+        if ($projectId > 0 && $this->ensureTaskDefaultPctColumn()) {
+            foreach ($this->fetchAll(sprintf(
+                "SELECT TRIM(title) AS title, MIN(default_price_pct) AS pct FROM %stasks "
+                . "WHERE project_id = %d AND default_price_pct IS NOT NULL GROUP BY TRIM(title)",
+                DB_PREFIX,
+                $projectId
+            )) as $row) {
+                $stored[$row['title']] = floatval($row['pct']);
+            }
+            foreach ($stored as $title => $pct) {
+                if (isset($percents[$title])) {
+                    $percents[$title] = $pct;
+                }
+            }
+        }
+
         $rule = $this->getEnergyApplicationTaskRule($departmentId);
         if ($rule !== null && $projectId > 0) {
             $row = $this->fetchOne(sprintf(
@@ -980,7 +1078,9 @@ class Department extends ApplicationModel {
             if ($hasApplication) {
                 // 東建 has no 申請代行 by default; once added it keeps its 比率(%) as in 大東
                 $titles[$rule['application_title']] = true;
-                $percents[$rule['application_title']] = $rule['application_pct'];
+                $percents[$rule['application_title']] = isset($stored[$rule['application_title']])
+                    ? $stored[$rule['application_title']]
+                    : $rule['application_pct'];
             }
             if (isset($titles[$rule['check_title']])) {
                 $percents[$rule['check_title']] = $hasApplication

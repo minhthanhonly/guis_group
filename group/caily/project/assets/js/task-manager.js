@@ -42,7 +42,7 @@ let ENERGY_APPLICATION_TASK_RULE = null;
 // Sanitized メモ HTML by raw note (getTaskNoteHtml runs on every render of every row)
 const TASK_NOTE_HTML_CACHE = new Map();
 
-function applyDepartmentDefaultTaskConfig(tasks, energyRule) {
+function applyDepartmentDefaultTaskConfig(tasks, energyRule, projectPercents) {
     const list = Array.isArray(tasks) ? tasks : [];
     ENERGY_APPLICATION_TASK_RULE = energyRule && energyRule.application_title && energyRule.check_title
         ? energyRule
@@ -71,6 +71,16 @@ function applyDepartmentDefaultTaskConfig(tasks, energyRule) {
             percents[title] = pct;
         }
     });
+    // Tasks keep the 比率(%) they were created with: the server's per-project values win over
+    // the current 既定タスク config, so editing 既定タスク later does not change existing tasks.
+    if (projectPercents && typeof projectPercents === 'object') {
+        Object.keys(projectPercents).forEach((title) => {
+            const pct = Number(projectPercents[title]);
+            if (Number.isFinite(pct)) {
+                percents[title] = pct;
+            }
+        });
+    }
     DEFAULT_TASKS_WITH_AUTO_DRAWING_LINK = titles.length
         ? titles
         : FALLBACK_DEFAULT_TASKS_WITH_AUTO_DRAWING_LINK.slice();
@@ -800,7 +810,7 @@ const TaskApp = createApp({
                 const data = res && res.data ? res.data : {};
                 const tasks = Array.isArray(data.tasks) ? data.tasks : [];
                 this.departmentDefaultTasks = tasks;
-                applyDepartmentDefaultTaskConfig(tasks, data.energy_application_rule || null);
+                applyDepartmentDefaultTaskConfig(tasks, data.energy_application_rule || null, data.project_percents || null);
             } catch (e) {
                 console.error('Error loading department default tasks:', e);
                 this.departmentDefaultTasks = [];
