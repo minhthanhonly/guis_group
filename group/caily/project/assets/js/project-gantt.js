@@ -1586,6 +1586,17 @@ $(document).ready(function() {
                     const response = await axios.post('/api/index.php?model=project&method=updateProjectDate', formData);
                     if (response.data && response.data.success !== false) {
                         showMessage('プロジェクトの日付更新に完了しました。');
+                        // 省エネ: 期限日 changed → offer the same 期限 for 申請代行 / 計算確認
+                        if (response.data && response.data.status === 'success' && window.EnergyDeadlineSync) {
+                            const previousEnd = task.project_end_date;
+                            task.project_end_date = formData.get('end_date');
+                            await window.EnergyDeadlineSync.afterProjectEndSaved({
+                                projectId: task.id,
+                                departmentName: this.selectedDepartment && this.selectedDepartment.name,
+                                oldEnd: previousEnd,
+                                newEnd: formData.get('end_date')
+                            });
+                        }
                     } else {
                         showMessage('プロジェクトの日付更新に失敗しました。', true);
                     }

@@ -934,6 +934,25 @@ $(document).ready(function() {
                     const response = await axios.post('/api/index.php?model=task&method=updateTaskDate', formData);
                     if (response.data && response.data.success !== false) {
                         console.log('Task updated successfully');
+                        // 省エネ: 期限 of 申請代行 / 計算確認 changed → offer the same 期限日(実納期)
+                        const savedTask = this.tasks.find(t => t.id == task.id);
+                        if (savedTask) {
+                            const previousDue = savedTask.due_date;
+                            savedTask.start_date = formData.get('start_date');
+                            savedTask.due_date = formData.get('due_date');
+                            const newEnd = window.EnergyDeadlineSync
+                                ? await window.EnergyDeadlineSync.afterTaskDueSaved({
+                                    projectId: this.projectId,
+                                    title: savedTask.title,
+                                    oldDue: previousDue,
+                                    newDue: savedTask.due_date
+                                })
+                                : null;
+                            if (newEnd) {
+                                this.projectInfo.end_date = newEnd;
+                                this.updateGanttData();
+                            }
+                        }
                     } else {
                         console.error('Failed to update task');
                     }

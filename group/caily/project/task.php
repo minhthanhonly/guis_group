@@ -1268,6 +1268,13 @@ const PROJECT_ID = <?php echo $project_id; ?>;
 <link rel="stylesheet" href="<?=ROOT?>assets/css/comment-component.css" />
 <script src="<?=ROOT?>assets/js/comment-component.js?v=<?=CACHE_VERSION?>"></script>
 <script src="<?=ROOT?>assets/js/mention.js?v=<?=CACHE_VERSION?>"></script>
+<?php
+// 期限日 is hidden from CAILY branch users without 期限日閲覧 (energy-deadline-sync.js)
+require_once('../application/model/branch.php');
+$userBranch = (new Branch())->get_user_branch_name();
+?>
+<script>window.IS_CAILY_BRANCH_USER = <?= ($userBranch && ($userBranch['name'] ?? '') === 'CAILY') ? 'true' : 'false' ?>;</script>
+<script src="<?=ROOT?>project/assets/js/energy-deadline-sync.js?v=<?=PROJECT_CACHE_VERSION?>"></script>
 <?php $taskManagerJsVer = @filemtime(__DIR__ . '/assets/js/task-manager.js') ?: PROJECT_CACHE_VERSION; ?>
 <script src="<?=ROOT?>project/assets/js/task-manager.js?v=<?=$taskManagerJsVer?>"></script>
 

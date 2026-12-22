@@ -390,6 +390,7 @@ $view->footing();
 <script>
 window.IS_CAILY_BRANCH_USER = <?php echo $isCailyBranchUser ? 'true' : 'false'; ?>;
 </script>
+<script src="assets/js/energy-deadline-sync.js?v=<?=PROJECT_CACHE_VERSION?>"></script>
 <script src="assets/js/project-gantt.js?v=<?=PROJECT_CACHE_VERSION?>"></script>
 <style>
 /* 高度なフィルター: a field whose value is applied (project-gantt.js syncGanttFilterActiveHighlights) */

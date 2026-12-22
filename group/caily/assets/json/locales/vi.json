@@ -1448,5 +1448,11 @@
     "夏季休業": "Nghỉ hè",
     "冬期休業": "Nghỉ đông",
     "冬季休業": "Nghỉ đông",
-    "操作ガイド": "Hướng dẫn"
+    "操作ガイド": "Hướng dẫn",
+    "「申請代行」の期限に合わせて、期限日(実納期)も変更しますか？": "Bạn có muốn đổi luôn Kì hạn cuối 期限日(実納期) theo kì hạn của task 申請代行 không?",
+    "「計算確認」の期限に合わせて、期限日(実納期)も変更しますか？": "Bạn có muốn đổi luôn Kì hạn cuối 期限日(実納期) theo kì hạn của task 計算確認 không?",
+    "期限日(実納期)に合わせて、「申請代行」の期限も変更しますか？": "Bạn có muốn đổi luôn kì hạn của task 申請代行 theo Kì hạn cuối 期限日(実納期) không?",
+    "期限日(実納期)に合わせて、「計算確認」の期限も変更しますか？": "Bạn có muốn đổi luôn kì hạn của task 計算確認 theo Kì hạn cuối 期限日(実納期) không?",
+    "期限日(実納期)を更新しました。": "Đã cập nhật Kì hạn cuối.",
+    "タスクの期限を更新しました。": "Đã cập nhật kì hạn của task."
 }

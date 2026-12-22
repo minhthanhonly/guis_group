@@ -3396,6 +3396,7 @@ class Task extends ApplicationModel {
             return $this->forbiddenResponse();
         }
 
+        $old = $this->getById($id);
         $data = [
             'updated_at' => date('Y-m-d H:i:s')
         ];
@@ -3413,6 +3414,17 @@ class Task extends ApplicationModel {
         $result = $this->query_update($data, ['id' => $id]);
         
         if ($result) {
+            // Same history entries as edit()
+            foreach (['start_date' => '開始日', 'due_date' => '期限日'] as $field => $label) {
+                if (!array_key_exists($field, $data)) {
+                    continue;
+                }
+                $oldValue = (string) ($old[$field] ?? '');
+                $newValue = (string) $data[$field];
+                if (substr($oldValue, 0, 16) !== substr($newValue, 0, 16)) {
+                    $this->logTaskAction($id, 'updated', $label . 'を変更', $oldValue, $newValue);
+                }
+            }
             return [
                 'success' => true,
                 'message' => 'タスクが更新されました'

@@ -220,4 +220,11 @@ $view->footing();
 <!-- DHTMLX Gantt Standard Version -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/dhtmlx-gantt@9.1.4/codebase/dhtmlxgantt.min.css" type="text/css">
 <script src="https://cdn.jsdelivr.net/npm/dhtmlx-gantt@9.1.4/codebase/dhtmlxgantt.min.js"></script> 
+<?php
+// 期限日 is hidden from CAILY branch users without 期限日閲覧 (energy-deadline-sync.js)
+require_once('../application/model/branch.php');
+$userBranch = (new Branch())->get_user_branch_name();
+?>
+<script>window.IS_CAILY_BRANCH_USER = <?= ($userBranch && ($userBranch['name'] ?? '') === 'CAILY') ? 'true' : 'false' ?>;</script>
+<script src="assets/js/energy-deadline-sync.js?v=<?=PROJECT_CACHE_VERSION?>"></script>
 <script src="assets/js/project-task-gantt.js?v=<?=PROJECT_CACHE_VERSION?>"></script>

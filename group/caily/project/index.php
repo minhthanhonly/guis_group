@@ -1857,6 +1857,7 @@ window.__CACHE_VERSION = <?= json_encode(CACHE_VERSION) ?>;
 </script>
 <script src="assets/js/project-clipboard.js?v=<?=PROJECT_CACHE_VERSION?>"></script>
 <script src="assets/js/yotei-field.js?v=<?=PROJECT_CACHE_VERSION?>"></script>
+<script src="assets/js/energy-deadline-sync.js?v=<?=PROJECT_CACHE_VERSION?>"></script>
 <script src="assets/js/energy-drawing-share.js?v=<?=PROJECT_CACHE_VERSION?>"></script>
 <script src="assets/js/energy-fee-payment.js?v=<?=PROJECT_CACHE_VERSION?>"></script>
 <script src="assets/js/payment-items.js?v=<?=PROJECT_CACHE_VERSION?>"></script>

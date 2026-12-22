@@ -2674,10 +2674,20 @@
                         if (window.EnergyDrawingShare && shareAnswer) {
                             window.EnergyDrawingShare.applyEnergyDrawingShareToProject(this.project, shareAnswer);
                         }
+                        const previousEndDate = this.originalProject ? this.originalProject.end_date : '';
                         this.isEditMode = false;
                         this.originalProject = null;
                         this._serverProjectDates = null;
                         showMessage('プロジェクトを更新しました。');
+                        // 省エネ: 期限日 changed → offer the same 期限 for 申請代行 / 計算確認
+                        if (window.EnergyDeadlineSync && this.canViewEndDate) {
+                            await window.EnergyDeadlineSync.afterProjectEndSaved({
+                                projectId: this.project.id,
+                                departmentName: this.project.department_name,
+                                oldEnd: previousEndDate,
+                                newEnd: formData.get('end_date')
+                            });
+                        }
                         // Hoãn loadProject để trình duyệt kịp vẽ thông báo trước khi xử lý nặng
                         setTimeout(() => { this.loadProject(); }, 0);
                     } else {

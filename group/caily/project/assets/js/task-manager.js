@@ -2535,6 +2535,8 @@ const TaskApp = createApp({
                     const savedTaskId = inlineTask.id || (response.data && response.data.id);
                     const editingId = inlineTask.id || null;
                     const isNewTask = !inlineTask.id;
+                    const previousTask = editingId ? this.tasks.find(t => t.id == editingId) : null;
+                    const previousDue = previousTask ? previousTask.due_date : '';
 
                     // Hide inline row immediately so slow reload does not leave the form visible
                     this.inlineTasks.splice(idx, 1);
@@ -2563,6 +2565,17 @@ const TaskApp = createApp({
                         }
                     } catch (reloadError) {
                         console.error('Error reloading tasks after inline save:', reloadError);
+                    }
+
+                    // 省エネ: 期限 of 申請代行 / 計算確認 changed → offer the same 期限日(実納期)
+                    if (window.EnergyDeadlineSync) {
+                        const newEnd = await window.EnergyDeadlineSync.afterTaskDueSaved({
+                            projectId: this.projectId,
+                            title: inlineTask.title,
+                            oldDue: previousDue,
+                            newDue: formData.get('due_date')
+                        });
+                        if (newEnd) this.projectInfo.end_date = newEnd;
                     }
                 } else {
                     this.showMessage(response.data.message || 'エラーが発生しました。', true);
