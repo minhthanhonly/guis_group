@@ -1998,10 +1998,10 @@
             },
             initDatePickers() {
                 if (!this.isEditMode || !this.project) return;
-                this.initProjectDatePicker('start_date_picker', 'start_date', { defaultHour: getStartDateDefaultHour(), defaultMinute: 0 });
-                this.initProjectDatePicker('end_date_picker', 'end_date', { defaultHour: getDeadlineDefaultHour(), defaultMinute: 0 });
-                this.initProjectDatePicker('caily_nouki_picker', 'caily_nouki', { defaultHour: getDeadlineDefaultHour(), defaultMinute: 0 });
-                this.initProjectDatePicker('guis_nouki_picker', 'guis_nouki', { defaultHour: getDeadlineDefaultHour(), defaultMinute: 0 });
+                this.initProjectDatePicker('start_date_picker', 'start_date', { defaultHour: getStartDateDefaultHour(), defaultMinute: 30 });
+                this.initProjectDatePicker('end_date_picker', 'end_date', { defaultHour: getDeadlineDefaultHour(), defaultMinute: 30 });
+                this.initProjectDatePicker('caily_nouki_picker', 'caily_nouki', { defaultHour: getDeadlineDefaultHour(), defaultMinute: 30 });
+                this.initProjectDatePicker('guis_nouki_picker', 'guis_nouki', { defaultHour: getDeadlineDefaultHour(), defaultMinute: 30 });
                 this.initProjectDatePicker('actual_end_date_picker', 'actual_end_date', { defaultHour: getDeadlineDefaultHour(), defaultMinute: 0 });
                 this.initCustomFieldDatePickers();
             },

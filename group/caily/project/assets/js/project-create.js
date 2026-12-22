@@ -539,7 +539,7 @@ createApp({
                 allowInput: true,
                 locale: "ja",
                 defaultHour: 9,
-                defaultMinute: 0,
+                defaultMinute: 30,
                 onChange: (selectedDates, dateStr, instance) => {
                     if (instance.input.id === 'start_date_picker') this.project.start_date = dateStr;
                 }
@@ -551,7 +551,7 @@ createApp({
                 allowInput: true,
                 locale: "ja",
                 defaultHour: 18,
-                defaultMinute: 0,
+                defaultMinute: 30,
                 onChange: (selectedDates, dateStr, instance) => {
                     if (instance.input.id === 'end_date_picker') this.project.end_date = dateStr;
                 }
