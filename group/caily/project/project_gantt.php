@@ -91,9 +91,8 @@ if($_SESSION['show_project'] == 0){
               </select>
             </div>
             <div class="col-md-3 col-6">
-              <label class="form-label form-label-sm mb-0 text-nowrap" data-i18n="担当者">担当者</label>
-              <select class="form-select form-select-sm" id="filterAssignee" title="案件のメンバー・管理者">
-                <option value="" data-i18n="すべて">すべて</option>
+              <label class="form-label form-label-sm mb-0 text-nowrap" data-i18n="担当者" title="案件のメンバー・管理者">担当者</label>
+              <select class="form-select form-select-sm" id="filterAssignee" multiple>
               </select>
             </div>
             <div class="col-md-3 col-6">

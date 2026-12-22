@@ -267,7 +267,8 @@ var projectTable;
     /** Current value of every control the filter-form handler listens to, as one string. */
     function getProjectFilterFormSignature() {
         var values = [];
-        $('#projectFilterForm select, #projectFilterForm input').each(function(index) {
+        // not the search box inside a Select2 multiple select: typing there changes no filter
+        $('#projectFilterForm select, #projectFilterForm input').not('.select2-search__field').each(function(index) {
             var value = (this.type === 'checkbox' || this.type === 'radio') ? this.checked : $(this).val();
             values.push([this.id || this.name || index, value]);
         });
@@ -2908,7 +2909,7 @@ var projectTable;
             'filterDeliveryStatus', 'filterYoteiMonth',
             'filterPriority', 'filterProgress', 'filterTimeLeft',
             'filterDateField', 'filterDateFrom', 'filterDateTo',
-            'filterProjectOrderType', 'filterTantou', 'filterAssignee', 'filterProjectId'
+            'filterProjectOrderType', 'filterTantou', 'filterProjectId'
         ];
         stringFields.forEach(function(key) {
             if (raw[key] !== undefined && raw[key] !== null) {
@@ -2943,6 +2944,9 @@ var projectTable;
         }
         if (raw.filterCompany !== undefined) {
             out.filterCompany = parseFilterCompanyValue(raw.filterCompany);
+        }
+        if (raw.filterAssignee !== undefined) {
+            out.filterAssignee = parseFilterAssigneeValue(raw.filterAssignee);
         }
         if (raw.filterKeyword !== undefined) {
             out.filterKeyword = normalizeFilterKeyword(raw.filterKeyword);
@@ -5738,56 +5742,81 @@ var projectTable;
     }
 
     /**
-     * 担当者 filter (member or manager of the project): options are the selected department's users,
-     * loaded after the first list request, so until then the saved / restored value is kept here.
+     * 担当者 filter (member or manager of the project, any of the selected users): options are the
+     * selected department's users, loaded after the first list request, so until then the saved /
+     * restored value is kept here.
      */
-    var filterAssigneePending = null;
+    var filterAssigneePending = [];
     var lastRequestedFilterAssignee = '';
+    function parseFilterAssigneeValue(raw) {
+        return (Array.isArray(raw) ? raw : String(raw == null ? '' : raw).split(','))
+            .map(function(s) { return String(s).trim(); }).filter(Boolean);
+    }
+    function formatFilterAssigneeForApi(userIds) {
+        return parseFilterAssigneeValue(userIds).join(',');
+    }
     function getFilterAssigneeValue() {
         var $el = $('#filterAssignee');
-        if (!$el.length) return '';
-        if (!$el.data('ready')) return String(filterAssigneePending || '');
-        return String($el.val() || '');
+        if (!$el.length) return [];
+        if (!$el.data('ready')) return filterAssigneePending.slice();
+        return parseFilterAssigneeValue($el.val());
     }
     function setFilterAssigneeValue(value) {
-        var v = value == null ? '' : String(value);
+        var ids = parseFilterAssigneeValue(value);
         var $el = $('#filterAssignee');
         if (!$el.data('ready')) {
-            filterAssigneePending = v;
+            filterAssigneePending = ids;
             return;
         }
-        $el.val($el.find('option').filter(function() { return this.value === v; }).length ? v : '');
+        // change.select2 redraws the box only; the filter form's own change handlers do not run
+        $el.val(ids).trigger('change.select2');
     }
-    function getFilterAssigneeLabel(value) {
-        var v = String(value || '');
-        if (!v) return '';
+    /** The options belong to another department: keep restored values pending until its users are loaded. */
+    function markFilterAssigneeOptionsStale() {
+        filterAssigneePending = [];
+        $('#filterAssignee').data('ready', false);
+    }
+    function getFilterAssigneeLabel(id) {
         var users = (window.app && Array.isArray(window.app.users)) ? window.app.users : [];
-        var u = users.find(function(x) { return String(x.id) === v; });
-        return u ? String(u.user_name || u.user_id || v) : v;
+        var u = users.find(function(x) { return String(x.id) === id; });
+        return u ? String(u.user_name || u.user_id || id) : id;
     }
-    /** Rebuild the options for the department's users; a saved user not in it is dropped. */
+    /** Rebuild the options for the department's users; saved users not in it are dropped. */
     function refreshFilterAssigneeSelect(users) {
         var $el = $('#filterAssignee');
         if (!$el.length) return;
         var want = getFilterAssigneeValue();
-        $el.find('option').not('[value=""]').remove();
-        var found = false;
+        if ($el.data('select2')) {
+            $el.select2('destroy');
+        }
+        $el.empty();
         (users || []).forEach(function(u) {
             if (u == null || u.id == null) return;
             var id = String(u.id);
-            if (id === want) found = true;
-            $el.append(new Option(String(u.user_name || u.user_id || id), id));
+            $el.append(new Option(String(u.user_name || u.user_id || id), id, false, false));
         });
+        $el.select2({
+            placeholder: translateText('すべて'),
+            allowClear: true,
+            width: '100%',
+            dropdownAutoWidth: true,
+            closeOnSelect: false,
+            language: {
+                noResults: function() { return translateText('検索結果がありません'); }
+            }
+        });
+        bindFilterTeamSelect2Events($el);
         $el.data('ready', true);
-        filterAssigneePending = null;
-        $el.val(found ? want : '');
-        var now = String($el.val() || '');
-        if (now !== want) {
+        filterAssigneePending = [];
+        setFilterAssigneeValue(want);
+        var now = getFilterAssigneeValue();
+        if (now.length !== want.length) {
             saveFiltersToLocalStorage();
         }
         renderActiveFilters();
         // the list was requested with a user who is not in this department: request it again
-        if (projectTable && now !== lastRequestedFilterAssignee) {
+        // (compared as sets: the select returns its values in option order)
+        if (projectTable && now.slice().sort().join(',') !== lastRequestedFilterAssignee.split(',').sort().join(',')) {
             reloadProjectTable(true);
         }
     }
@@ -5879,7 +5908,7 @@ var projectTable;
         { key: 'filterProjectId', labelKey: '案件ID', group: 'project', defaultValue: '' },
         { key: 'filterNoDates', labelKey: '開始日・期限日未設定', group: 'project', defaultValue: 0 },
         { key: 'filterTeam', labelKey: 'チーム', group: 'org', defaultValue: [] },
-        { key: 'filterAssignee', labelKey: '担当者', group: 'org', defaultValue: '' },
+        { key: 'filterAssignee', labelKey: '担当者', group: 'org', defaultValue: [] },
         { key: 'filterCompany', labelKey: '会社', group: 'org', defaultValue: [] },
         { key: 'statusKeys', labelKey: '案件状況', group: 'status', defaultValue: [], defaultKept: true },
         { key: 'showInactive', labelKey: '完了・中止案件等も表示', group: 'status', defaultValue: 0 },
@@ -6351,7 +6380,7 @@ var projectTable;
         if (params.has('filterTeam')) merged.filterTeam = parseFilterTeamValue(params.get('filterTeam') || '');
         if (params.has('filterCompany')) merged.filterCompany = parseFilterCompanyValue(params.get('filterCompany') || '');
         if (params.has('filterTantou')) merged.filterTantou = params.get('filterTantou') || '';
-        if (params.has('filterAssignee')) merged.filterAssignee = params.get('filterAssignee') || '';
+        if (params.has('filterAssignee')) merged.filterAssignee = parseFilterAssigneeValue(params.get('filterAssignee'));
         if (params.has('filterNoDates')) merged.filterNoDates = getBool('filterNoDates');
         if (params.has('filterKeyword')) merged.filterKeyword = normalizeFilterKeyword(params.get('filterKeyword') || '');
         if (params.has('filterProjectId')) merged.filterProjectId = params.get('filterProjectId') || '';
@@ -6481,7 +6510,7 @@ var projectTable;
             teamIds: energyTabFilterValue(parseFilterTeamValue(filters.filterTeam), []),
             companyKeys: parseFilterCompanyValue(filters.filterCompany),
             tantou: energyTabFilterValue(filters.filterTantou || '', ''),
-            assignee: String(filters.filterAssignee || ''),
+            assigneeIds: parseFilterAssigneeValue(filters.filterAssignee),
             noDates: filters.filterNoDates == 1,
             keyword: normalizeFilterKeyword(filters.filterKeyword),
             showInactive: filters.showInactive == 1,
@@ -6548,7 +6577,7 @@ var projectTable;
             teamIds.length === 0 &&
             filters.companyKeys.length === 0 &&
             (!filters.tantou || filters.tantou.trim() === '') &&
-            !filters.assignee &&
+            filters.assigneeIds.length === 0 &&
             !filters.noDates &&
             !filters.myProjects &&
             !filters.showInactive &&
@@ -6626,8 +6655,8 @@ var projectTable;
                 let label = filters.tantou;
                 badges.push(`<span class="badge bg-label-info me-1" >担当: ${label}</span>`);
             }
-            if (filters.assignee) {
-                badges.push(`<span class="badge bg-label-info me-1">担当者: ${escapeHtmlForNote(getFilterAssigneeLabel(filters.assignee))}</span>`);
+            if (filters.assigneeIds.length > 0) {
+                badges.push(`<span class="badge bg-label-info me-1">担当者: ${escapeHtmlForNote(filters.assigneeIds.map(getFilterAssigneeLabel).join(', '))}</span>`);
             }
             if (filters.noDates) {
                 badges.push(`<span class="badge bg-label-info me-1" >開始日・期限日未設定</span>`);
@@ -6699,7 +6728,7 @@ var projectTable;
         setOrDelete('filterTeam', formatFilterTeamForApi(filters.filterTeam));
         setOrDelete('filterCompany', formatFilterCompanyForApi(filters.filterCompany));
         setOrDelete('filterTantou', filters.filterTantou);
-        setOrDelete('filterAssignee', filters.filterAssignee);
+        setOrDelete('filterAssignee', formatFilterAssigneeForApi(filters.filterAssignee));
         setOrDelete('filterNoDates', filters.filterNoDates ? 1 : '');
         setOrDelete('filterKeyword', normalizeFilterKeyword(filters.filterKeyword));
         setOrDelete('filterProjectId', filters.filterProjectId);
@@ -8177,7 +8206,7 @@ var projectTable;
                     const filterTeam = energyTabFilterValue(formatFilterTeamForApi(getFilterTeamValue()), '');
                     const filterCompany = formatFilterCompanyForApi(getFilterCompanyValue());
                     const filterTantou = energyTabFilterValue($('#filterTantou').val(), '');
-                    const filterAssignee = getFilterAssigneeValue();
+                    const filterAssignee = formatFilterAssigneeForApi(getFilterAssigneeValue());
                     lastRequestedFilterAssignee = filterAssignee;
                     const filterNoDates = $('#filterNoDates').is(':checked') ? 1 : 0;
                     const filterKeyword = normalizeFilterKeyword($('#filterKeyword').val());
@@ -11779,6 +11808,7 @@ var projectTable;
                     var filtersSwitched = switchProjectListFiltersToDepartment(department.id);
                     this.selectedDepartment = department;
                     if (filtersSwitched) {
+                        markFilterAssigneeOptionsStale();
                         loadFiltersFromLocalStorage();
                         renderActiveFilters();
                     }

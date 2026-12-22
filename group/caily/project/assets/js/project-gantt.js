@@ -354,7 +354,7 @@ $(document).ready(function() {
         { key: 'filterProjectId', labelKey: '案件ID', group: 'project', defaultValue: '' },
         { key: 'filterTeam', labelKey: 'チーム', group: 'org', defaultValue: [] },
         { key: 'filterCompany', labelKey: '会社', group: 'org', defaultValue: [] },
-        { key: 'filterAssignee', labelKey: '担当者', group: 'org', defaultValue: '' },
+        { key: 'filterAssignee', labelKey: '担当者', group: 'org', defaultValue: [] },
         { key: 'statusKeys', labelKey: '案件状況', group: 'status', defaultValue: [] },
         { key: 'showInactive', labelKey: '完了・中止案件等も表示', group: 'status', defaultValue: 0 },
         { key: 'myProjects', labelKey: '私の案件', group: 'status', defaultValue: 0 },
@@ -892,33 +892,56 @@ $(document).ready(function() {
         });
     }
 
-    /** 担当者 filter (member or manager of the project): options = the department's users. */
-    function getFilterAssigneeValue() {
-        return String($('#filterAssignee').val() || '');
+    /** 担当者 filter (member or manager of the project, any of the selected users): options = the department's users. */
+    function parseFilterAssigneeValue(raw) {
+        return (Array.isArray(raw) ? raw : String(raw == null ? '' : raw).split(','))
+            .map(function(s) { return String(s).trim(); }).filter(Boolean);
     }
-    function hasFilterAssigneeOption(value) {
-        var v = String(value == null ? '' : value);
-        return v !== '' && $('#filterAssignee option').filter(function() { return this.value === v; }).length > 0;
+    function formatFilterAssigneeForApi(userIds) {
+        return parseFilterAssigneeValue(userIds).join(',');
+    }
+    function getFilterAssigneeValue() {
+        return parseFilterAssigneeValue($('#filterAssignee').val());
+    }
+    /** The given user ids that are among the options (the selected department's users). */
+    function filterKnownAssigneeIds(value) {
+        var known = {};
+        $('#filterAssignee option').each(function() { known[this.value] = true; });
+        return parseFilterAssigneeValue(value).filter(function(id) { return known[id]; });
     }
     function setFilterAssigneeValue(value) {
-        $('#filterAssignee').val(hasFilterAssigneeOption(value) ? String(value) : '');
+        // change.select2 redraws the box only; the filter form's own change handler does not run
+        $('#filterAssignee').val(filterKnownAssigneeIds(value)).trigger('change.select2');
     }
-    function getFilterAssigneeLabel(value) {
-        var v = String(value || '');
-        var $opt = $('#filterAssignee option').filter(function() { return this.value === v; });
-        return $opt.length ? $opt.first().text() : v;
+    function getFilterAssigneeLabel(id) {
+        var $opt = $('#filterAssignee option').filter(function() { return this.value === id; });
+        return $opt.length ? $opt.first().text() : id;
     }
-    /** Rebuild the options for the department's users, keeping the selection when it is one of them. */
+    /** Rebuild the options for the department's users, keeping the selected users who are among them. */
     function refreshFilterAssigneeSelect(users) {
         var $el = $('#filterAssignee');
         if (!$el.length) return;
         var want = getFilterAssigneeValue();
-        $el.find('option').not('[value=""]').remove();
+        if ($el.data('select2')) {
+            $el.select2('destroy');
+        }
+        $el.empty();
         (users || []).forEach(function(u) {
             if (u == null || u.id == null) return;
             var id = String(u.id);
-            $el.append(new Option(String(u.user_name || u.user_id || id), id));
+            $el.append(new Option(String(u.user_name || u.user_id || id), id, false, false));
         });
+        $el.select2({
+            placeholder: ganttTranslateText('すべて'),
+            allowClear: true,
+            width: '100%',
+            dropdownAutoWidth: true,
+            closeOnSelect: false,
+            language: {
+                noResults: function() { return ganttTranslateText('検索結果がありません'); }
+            }
+        });
+        bindFilterTeamSelect2Events($el);
         setFilterAssigneeValue(want);
     }
 
@@ -1160,8 +1183,8 @@ $(document).ready(function() {
             teamIds: ganttEnergyTabFilterValue(parseFilterTeamValue(filters.filterTeam), []),
             companyKeys: parseFilterCompanyValue(filters.filterCompany),
             tantou: ganttEnergyTabFilterValue(filters.filterTantou || '', ''),
-            // only while that user is one of the selected department's users
-            assignee: hasFilterAssigneeOption(filters.filterAssignee) ? String(filters.filterAssignee) : '',
+            // only the users who belong to the selected department
+            assigneeIds: filterKnownAssigneeIds(filters.filterAssignee),
             deliveryStatus: ganttEnergyTabFilterValue(filters.filterDeliveryStatus || '', ''),
             yoteiMonth: filters.filterYoteiMonth || '',
             dateRange: getGanttDateRangeFilter(filters),
@@ -1205,7 +1228,7 @@ $(document).ready(function() {
         setOrDelete('filterTeam', formatFilterTeamForApi(filters.filterTeam));
         setOrDelete('filterCompany', formatFilterCompanyForApi(filters.filterCompany));
         setOrDelete('filterTantou', filters.filterTantou);
-        setOrDelete('filterAssignee', filters.filterAssignee);
+        setOrDelete('filterAssignee', formatFilterAssigneeForApi(filters.filterAssignee));
         setOrDelete('filterNoDates', filters.filterNoDates ? 1 : '');
         setOrDelete('showInactive', filters.showInactive ? 1 : '');
         setOrDelete('my_projects', filters.myProjects ? 1 : '');
@@ -1261,7 +1284,7 @@ $(document).ready(function() {
             (!filters.teamIds || filters.teamIds.length === 0) &&
             (!filters.companyKeys || filters.companyKeys.length === 0) &&
             (!filters.tantou || filters.tantou.trim() === '') &&
-            !filters.assignee &&
+            filters.assigneeIds.length === 0 &&
             (!filters.deliveryStatus || filters.deliveryStatus.trim() === '') &&
             (!filters.yoteiMonth || filters.yoteiMonth.trim() === '') &&
             !filters.dateRange.field &&
@@ -1320,8 +1343,8 @@ $(document).ready(function() {
             if (filters.tantou && filters.tantou.trim() !== '') {
                 badges.push(`<span class="badge bg-label-info me-1">担当: ${filters.tantou}</span>`);
             }
-            if (filters.assignee) {
-                badges.push(`<span class="badge bg-label-info me-1">担当者: ${escapeHtmlForGanttFilter(getFilterAssigneeLabel(filters.assignee))}</span>`);
+            if (filters.assigneeIds.length > 0) {
+                badges.push(`<span class="badge bg-label-info me-1">担当者: ${escapeHtmlForGanttFilter(filters.assigneeIds.map(getFilterAssigneeLabel).join(', '))}</span>`);
             }
             if (filters.deliveryStatus && filters.deliveryStatus.trim() !== '') {
                 badges.push(`<span class="badge bg-label-info me-1">納品状況: ${filters.deliveryStatus}</span>`);
@@ -1406,7 +1429,7 @@ $(document).ready(function() {
         if (params.has('filterTeam')) merged.filterTeam = parseFilterTeamValue(params.get('filterTeam') || '');
         if (params.has('filterCompany')) merged.filterCompany = parseFilterCompanyValue(params.get('filterCompany') || '');
         if (params.has('filterTantou')) merged.filterTantou = params.get('filterTantou') || '';
-        if (params.has('filterAssignee')) merged.filterAssignee = params.get('filterAssignee') || '';
+        if (params.has('filterAssignee')) merged.filterAssignee = parseFilterAssigneeValue(params.get('filterAssignee'));
         if (params.has('filterNoDates')) merged.filterNoDates = getBool('filterNoDates');
         if (params.has('showInactive')) merged.showInactive = getBool('showInactive');
         if (params.has('my_projects')) merged.myProjects = getBool('my_projects');
@@ -1469,7 +1492,8 @@ $(document).ready(function() {
 
     renderActiveFilters();
     // Dùng event delegation để đảm bảo binding kể cả khi DOM thay đổi
-    $(document).on('change keyup', '#projectFilterForm select:not(#filterTeam):not(#filterCompany), #projectFilterForm input', function() {
+    // (bỏ qua ô tìm kiếm bên trong Select2: gõ ở đó không đổi filter)
+    $(document).on('change keyup', '#projectFilterForm select:not(#filterTeam):not(#filterCompany), #projectFilterForm input:not(.select2-search__field)', function() {
         onGanttFilterChanged(true);
     });
     // Riêng checkbox タスク名を表示 nằm ngoài form, bind trực tiếp
@@ -1793,7 +1817,7 @@ $(document).ready(function() {
                     const filterTeam = ganttEnergyTabFilterValue(formatFilterTeamForApi(getFilterTeamValue()), '');
                     const filterCompany = formatFilterCompanyForApi(getFilterCompanyValue());
                     const filterTantou = ganttEnergyTabFilterValue($('#filterTantou').val(), '');
-                    const filterAssignee = getFilterAssigneeValue();
+                    const filterAssignee = formatFilterAssigneeForApi(getFilterAssigneeValue());
                     const filterDeliveryStatus = ganttEnergyTabFilterValue($('#filterDeliveryStatus').val(), '');
                     const filterYoteiMonth = $('#filterYoteiMonth').val();
                     const dateRange = getGanttDateRangeFilter({

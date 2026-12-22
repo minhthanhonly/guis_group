@@ -414,16 +414,22 @@ class Project extends ApplicationModel {
         }
     }
 
-    /** 担当者 filter (list / Gantt): the user (user id) is a member or manager of the project. */
+    /** 担当者 filter (list / Gantt): any of the users (comma-separated user ids) is a member or manager of the project. */
     private function appendAssigneeFilterWhere(array &$whereArr, $filterAssigneeRaw) {
-        $assigneeId = intval($filterAssigneeRaw);
-        if ($assigneeId <= 0) {
+        $assigneeIds = array();
+        foreach (explode(',', (string)$filterAssigneeRaw) as $part) {
+            $assigneeId = intval($part);
+            if ($assigneeId > 0) {
+                $assigneeIds[$assigneeId] = "'" . $assigneeId . "'";
+            }
+        }
+        if (empty($assigneeIds)) {
             return;
         }
         $whereArr[] = sprintf(
             "EXISTS (SELECT 1 FROM " . DB_PREFIX . "project_members pma
-                WHERE pma.project_id = p.id AND pma.user_id = '%d' AND pma.role IN ('member', 'manager'))",
-            $assigneeId
+                WHERE pma.project_id = p.id AND pma.user_id IN (%s) AND pma.role IN ('member', 'manager'))",
+            implode(',', $assigneeIds)
         );
     }
 
