@@ -4218,6 +4218,7 @@ var projectTable;
         { key: 'parent_features', label: '特徴' },
         { key: 'parent_application_review_agency', label: '申請提出先の審査機関' },
         { key: 'parent_bels_zeh_grade', label: 'BELSのZEH等級' },
+        { key: 'energy_materials', label: '省エネ向け資料' },
         { key: 'yotei', label: '予定工程' },
         { key: 'start_date', label: '開始日' },
         { key: 'caily_nouki', label: 'CAILY納期' },
@@ -10746,12 +10747,14 @@ var projectTable;
                     const hiddenForDirector = this.canViewProjectDirectorColumns()
                         ? {}
                         : (typeof PROJECT_DIRECTOR_COLUMN_KEYS !== 'undefined' ? PROJECT_DIRECTOR_COLUMN_KEYS : {});
+                    // Columns only 省エネ departments use are not offered on the other tabs
+                    const hiddenForOtherDepts = this.isEnergyDepartmentTab ? {} : ENERGY_ONLY_COLUMN_KEYS;
                     const namedNoteCols = (typeof namedDefaultTaskColumnDefinitions !== 'undefined' ? namedDefaultTaskColumnDefinitions : [])
                         .map(function(c) { return { key: c.key, label: c.label }; });
                     const list = (typeof NOTE_DISPLAY_COLUMNS !== 'undefined' ? NOTE_DISPLAY_COLUMNS : [])
                         .concat(namedNoteCols)
                         .filter(function(c) {
-                            return !hiddenForCaily[c.key] && !hiddenForDirector[c.key];
+                            return !hiddenForCaily[c.key] && !hiddenForDirector[c.key] && !hiddenForOtherDepts[c.key];
                         })
                         .map(function(c) {
                         return { value: c.key, text: c.label };

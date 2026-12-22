@@ -188,6 +188,7 @@ var NOTE_DISPLAY_COLUMNS = [
     { key: 'parent_features', label: '特徴' },
     { key: 'parent_application_review_agency', label: '申請提出先の審査機関' },
     { key: 'parent_bels_zeh_grade', label: 'BELSのZEH等級' },
+    { key: 'energy_materials', label: '省エネ向け資料' },
     { key: 'start_date', label: '開始日' },
     { key: 'caily_nouki', label: 'CAILY納期' },
     { key: 'guis_nouki', label: 'GUIS納期' },
@@ -1016,8 +1017,10 @@ const vueApp = createApp({
             const hiddenForCaily = this.isCailyBranchUser
                 ? { guis_nouki: !this.canViewEndDate, end_date: !this.canViewEndDate }
                 : {};
+            // 省エネ向け資料 exists only on 省エネ projects
+            const hiddenForOtherDepts = this.isEnergyDepartmentProject ? {} : { energy_materials: true };
             const list = (typeof NOTE_DISPLAY_COLUMNS !== 'undefined' ? NOTE_DISPLAY_COLUMNS : [])
-                .filter(function(c) { return !hiddenForCaily[c.key]; })
+                .filter(function(c) { return !hiddenForCaily[c.key] && !hiddenForOtherDepts[c.key]; })
                 .map(function(c) {
                 return { value: c.key, text: c.label };
             });
